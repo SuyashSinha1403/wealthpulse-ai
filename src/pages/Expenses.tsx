@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
-import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL, supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useBaseCurrency, SUPPORTED_CURRENCIES } from "@/hooks/useBaseCurrency";
 import { useExchangeRates } from "@/hooks/useExchangeRates";
 import { formatCurrency } from "@/lib/formatCurrency";
+import { fetchAllRows } from "@/lib/fetchAllRows";
+import { fetchCurrentRate, noRateMessage } from "@/lib/serverFunctions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -14,6 +16,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Plus, Pencil, Trash2, Receipt } from "lucide-react";
 import { toast } from "sonner";
 import { AiInsightsSection } from "@/components/AiInsightsSection";
+import { saveErrorMessage } from "@/lib/saveError";
 
 const SHORT_CATEGORIES = ["Food", "Transport", "Shopping", "Entertainment", "Groceries", "Personal", "Other"];
 const LONG_CATEGORIES = ["Rent", "EMI", "Credit Card", "Insurance", "Travel", "Education", "Medical", "Other"];
@@ -47,7 +50,9 @@ const Expenses = () => {
 
   const fetchExpenses = async () => {
     if (!user) return;
-    const { data } = await supabase.from("expenses").select("*").eq("user_id", user.id).order("date", { ascending: false });
+    const { data } = await fetchAllRows((from, to) =>
+      supabase.from("expenses").select("*").eq("user_id", user.id).order("date", { ascending: false }).order("id").range(from, to)
+    );
     setExpenses((data as Expense[]) || []);
   };
 
@@ -69,19 +74,8 @@ const Expenses = () => {
     if (!user) return;
 
     const amount = Number(form.amount);
-    let fxRate = 1;
-    if (form.currency !== baseCurrency) {
-      const pairsParam = `${form.currency}-${baseCurrency}`;
-      try {
-        const url = `${SUPABASE_URL}/functions/v1/exchange-rate?pairs=${pairsParam}`;
-        const res = await fetch(url, { headers: { apikey: SUPABASE_PUBLISHABLE_KEY } });
-        const json = await res.json();
-        const key = `${form.currency}-${baseCurrency}`;
-        fxRate = json.data?.[key]?.rate || getRate(form.currency, baseCurrency) || 1;
-      } catch {
-        fxRate = getRate(form.currency, baseCurrency) || 1;
-      }
-    }
+    const fxRate = (await fetchCurrentRate(form.currency, baseCurrency)) || getRate(form.currency, baseCurrency);
+    if (!fxRate) { toast.error(noRateMessage(form.currency, baseCurrency)); return; }
     const baseValue = amount * fxRate;
 
     const bankId = form.bank_account_id && form.bank_account_id !== "none" ? form.bank_account_id : null;
@@ -90,7 +84,7 @@ const Expenses = () => {
     if (shouldDeductBank) {
       // Validate balance client-side first
       const selectedAccount = bankAccounts.find(a => a.id === bankId);
-      if (selectedAccount && selectedAccount.balance < amount) {
+      if (selectedAccount && selectedAccount.currency === form.currency && selectedAccount.balance < amount) {
         toast.error("Insufficient balance in selected bank account");
         return;
       }
@@ -110,7 +104,7 @@ const Expenses = () => {
         p_bank_account_id: bankId,
       });
 
-      if (error) { toast.error(error.message); return; }
+      if (error) { toast.error(saveErrorMessage(error)); return; }
 
       const result = data as any;
       if (result && !result.success) {
@@ -130,11 +124,11 @@ const Expenses = () => {
 
       if (editing) {
         const { error } = await supabase.from("expenses").update(payload).eq("id", editing.id);
-        if (error) { toast.error(error.message); return; }
+        if (error) { toast.error(saveErrorMessage(error)); return; }
         toast.success("Expense updated");
       } else {
         const { error } = await supabase.from("expenses").insert(payload);
-        if (error) { toast.error(error.message); return; }
+        if (error) { toast.error(saveErrorMessage(error)); return; }
         toast.success("Expense added");
       }
     }
@@ -148,9 +142,10 @@ const Expenses = () => {
   const handleDelete = async () => {
     if (!deleteId) return;
     const { error } = await supabase.from("expenses").delete().eq("id", deleteId);
-    if (error) { toast.error(error.message); } else { toast.success("Deleted"); }
+    if (error) { toast.error(saveErrorMessage(error)); } else { toast.success("Deleted"); }
     setDeleteId(null);
     fetchExpenses();
+    fetchBankAccounts();
   };
 
   const handleEdit = (exp: Expense) => {
@@ -188,7 +183,7 @@ const Expenses = () => {
         </div>
         <Dialog open={open} onOpenChange={(v) => { setOpen(v); if (!v) resetForm(); }}>
           <DialogTrigger asChild>
-            <Button className="gradient-primary text-primary-foreground gap-2"><Plus className="h-4 w-4" />Add Expense</Button>
+            <Button className="gap-2"><Plus className="h-4 w-4" />Add Expense</Button>
           </DialogTrigger>
           <DialogContent className="sm:max-w-md">
             <DialogHeader><DialogTitle>{editing ? "Edit" : "Add"} Expense</DialogTitle></DialogHeader>
@@ -244,7 +239,7 @@ const Expenses = () => {
                       <SelectItem value="none">None (no deduction)</SelectItem>
                       {bankAccounts.map(a => (
                         <SelectItem key={a.id} value={a.id}>
-                          {a.bank_name} ({a.account_type}) — {formatCurrency(a.balance, a.currency)}
+                          {a.bank_name} ({a.account_type}), {formatCurrency(a.balance, a.currency)}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -261,7 +256,7 @@ const Expenses = () => {
                   Mark as recurring expense
                 </label>
               )}
-              <Button type="submit" className="w-full gradient-primary text-primary-foreground">{editing ? "Update" : "Add"} Expense</Button>
+              <Button type="submit" className="w-full ">{editing ? "Update" : "Add"} Expense</Button>
             </form>
           </DialogContent>
         </Dialog>
@@ -288,7 +283,7 @@ const Expenses = () => {
                       <Receipt className="h-4 w-4 text-accent-foreground" />
                     </div>
                     <div>
-                      <p className="font-medium text-foreground text-sm">{exp.category}{exp.description ? ` — ${exp.description}` : ""}</p>
+                      <p className="font-medium text-foreground text-sm">{exp.category}{exp.description ? `: ${exp.description}` : ""}</p>
                       <p className="text-xs text-muted-foreground">{exp.date} · {exp.payment_method} · {exp.currency}{exp.is_recurring ? " · 🔄 Recurring" : ""}</p>
                     </div>
                   </div>
@@ -299,7 +294,7 @@ const Expenses = () => {
                         <p className="text-xs text-muted-foreground">≈ {formatCurrency(Number(exp.base_currency_value), baseCurrency)}</p>
                       )}
                     </div>
-                    <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                    <div className="flex gap-1">
                       <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => handleEdit(exp)}><Pencil className="h-3 w-3" /></Button>
                       <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => setDeleteId(exp.id)}><Trash2 className="h-3.5 w-3.5" /></Button>
                     </div>

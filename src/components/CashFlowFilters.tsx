@@ -50,7 +50,7 @@ export function CashFlowFilters({
             size="sm"
             className={cn(
               "text-xs h-8 px-3 whitespace-nowrap",
-              range === opt.value && "gradient-primary text-primary-foreground"
+              range === opt.value && ""
             )}
             onClick={() => onRangeChange(opt.value)}
           >

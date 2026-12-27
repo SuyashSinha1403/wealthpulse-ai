@@ -1,5 +1,6 @@
 import { useState, useCallback } from "react";
-import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL, supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/integrations/supabase/client";
+import { callServerFunction } from "@/lib/serverFunctions";
 
 export interface StockMetadata {
   ticker: string;
@@ -53,14 +54,10 @@ export function useStockMetadata() {
       });
 
       if (toRefresh.length > 0) {
-        const url = `${SUPABASE_URL}/functions/v1/stock-price?tickers=${toRefresh.join(",")}&metadata=true`;
-        const res = await fetch(url, {
-          headers: { apikey: SUPABASE_PUBLISHABLE_KEY },
-        });
+        const res = await callServerFunction(`stock-price?tickers=${toRefresh.join(",")}&metadata=true`);
         const json = await res.json();
 
         if (json.data) {
-          const toUpsert: any[] = [];
           for (const ticker of toRefresh) {
             const d = json.data[ticker];
             if (!d || d.error) continue;
@@ -76,19 +73,6 @@ export function useStockMetadata() {
             };
 
             existingMap[ticker] = meta;
-            toUpsert.push({
-              ticker,
-              company_name: meta.company_name,
-              sector: meta.sector,
-              industry: meta.industry,
-              country: meta.country,
-              currency: meta.currency,
-              updated_at: new Date().toISOString(),
-            });
-          }
-
-          if (toUpsert.length > 0) {
-            await supabase.from("stocks_metadata").upsert(toUpsert as any, { onConflict: "ticker" });
           }
         }
       }

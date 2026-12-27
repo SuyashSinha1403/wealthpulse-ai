@@ -1,5 +1,5 @@
 import { useState, useCallback } from "react";
-import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "@/integrations/supabase/client";
+import { callServerFunction } from "@/lib/serverFunctions";
 
 interface CryptoPrice {
   price: number;
@@ -21,12 +21,7 @@ export function useCryptoPrices() {
     if (cryptoIds.length === 0) return;
     setLoading(true);
     try {
-      const url = `${SUPABASE_URL}/functions/v1/crypto-price?ids=${cryptoIds.join(",")}&currency=${currency}`;
-      const res = await fetch(url, {
-        headers: {
-          apikey: SUPABASE_PUBLISHABLE_KEY,
-        },
-      });
+      const res = await callServerFunction(`crypto-price?ids=${cryptoIds.join(",")}&currency=${currency}`);
       const json = await res.json();
       if (json.data) {
         setPrices(json.data);

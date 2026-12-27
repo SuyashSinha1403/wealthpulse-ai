@@ -1,10 +1,5 @@
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { corsHeaders, refuseUnlessSignedIn } from "../_shared/requireUser.ts";
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
-};
 
 const contextInstructions: Record<string, string> = {
   dashboard: `You are analyzing the user's OVERALL financial health across all areas — income, expenses, investments, liabilities, and net worth. Provide a holistic assessment covering savings habits, debt management, investment diversification, and net worth trajectory.`,
@@ -14,30 +9,12 @@ const contextInstructions: Record<string, string> = {
   liabilities: `You are analyzing ONLY the user's liabilities and debt. Focus exclusively on: debt-to-income ratio, interest rate optimization, repayment strategy, and debt reduction priorities. Do NOT comment on investment returns or spending categories.`,
 };
 
-serve(async (req) => {
+Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
   try {
-    // Require authenticated user — prevents anonymous abuse of GROQ API quota
-    const authHeader = req.headers.get("Authorization");
-    if (!authHeader?.startsWith("Bearer ")) {
-      return new Response(JSON.stringify({ error: "Unauthorized" }), {
-        status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-    const supabase = createClient(
-      Deno.env.get("SUPABASE_URL")!,
-      Deno.env.get("SUPABASE_ANON_KEY")!,
-      { global: { headers: { Authorization: authHeader } } },
-    );
-    const token = authHeader.replace("Bearer ", "");
-    const { data: userData, error: userError } = await supabase.auth.getUser(token);
-    if (userError || !userData?.user) {
-      console.error("Auth error:", userError);
-      return new Response(JSON.stringify({ error: "Unauthorized" }), {
-        status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
+    const refusal = await refuseUnlessSignedIn(req);
+    if (refusal) return refusal;
 
     const { financialData, context } = await req.json();
     const GROQ_API_KEY = Deno.env.get("GROQ_API_KEY");

@@ -8,7 +8,9 @@ import { Label } from "@/components/ui/label";
 import { Upload, FileSpreadsheet, AlertCircle, CheckCircle2, X, Loader2, Landmark, ArrowDownCircle, ArrowUpCircle } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchCurrentRate, noRateMessage } from "@/lib/serverFunctions";
 import * as XLSX from "xlsx";
+import { importFailReason } from "@/lib/saveError";
 
 interface ImportedStatementRow {
   date: string;
@@ -141,6 +143,7 @@ export function ImportCashFlowDialog({
   const [importProgress, setImportProgress] = useState(0);
   const [importTotal, setImportTotal] = useState(0);
   const [importResults, setImportResults] = useState({ success: 0, skipped: 0, failed: 0 });
+  const [failReason, setFailReason] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
 
   const reset = () => {
@@ -325,15 +328,20 @@ export function ImportCashFlowDialog({
 
     let success = 0;
     let failed = 0;
+    let reason = "";
     const skipped = duplicateAction === "skip" ? duplicateRows.length : 0;
 
+    const rates: Record<string, number | null> = {};
     for (let index = 0; index < rowsToImport.length; index++) {
       const row = rowsToImport[index];
       setImportProgress(index + 1);
 
       try {
         const currency = row.currency || baseCurrency;
-        const fxRate = currency !== baseCurrency ? (getRate(currency, baseCurrency) || 1) : 1;
+        const fxRate = currency !== baseCurrency
+          ? getRate(currency, baseCurrency) || (rates[currency] ??= await fetchCurrentRate(currency, baseCurrency))
+          : 1;
+        if (!fxRate) throw new Error(noRateMessage(currency, baseCurrency));
         const baseValue = row.amount * fxRate;
 
         if (row.direction === "income") {
@@ -375,10 +383,12 @@ export function ImportCashFlowDialog({
         success++;
       } catch (error) {
         console.error("Failed to import statement row:", error);
+        reason ||= importFailReason(error);
         failed++;
       }
     }
 
+    setFailReason(reason);
     setImportResults({ success, skipped, failed });
     setStep("done");
     if (success > 0) onImportComplete();
@@ -516,7 +526,7 @@ export function ImportCashFlowDialog({
                 </TableHeader>
                 <TableBody>
                   {rows.map((row, index) => (
-                    <TableRow key={`${row.date}-${row.description}-${index}`} className={row.error ? "bg-destructive/5" : row.isDuplicate ? "bg-amber-500/5" : ""}>
+                    <TableRow key={`${row.date}-${row.description}-${index}`} className={row.error ? "bg-destructive/5" : row.isDuplicate ? "bg-warning/5" : ""}>
                       <TableCell className="text-xs">{row.date}</TableCell>
                       <TableCell className="text-xs font-medium text-foreground max-w-[220px] truncate">{row.description}</TableCell>
                       <TableCell className="text-xs">
@@ -526,7 +536,7 @@ export function ImportCashFlowDialog({
                             Inflow
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 text-amber-500">
+                          <span className="inline-flex items-center gap-1 text-warning">
                             <ArrowUpCircle className="h-3 w-3" />
                             Outflow
                           </span>
@@ -543,7 +553,7 @@ export function ImportCashFlowDialog({
                             {row.error}
                           </span>
                         ) : row.isDuplicate ? (
-                          <span className="text-amber-600">Duplicate</span>
+                          <span className="text-warning">Duplicate</span>
                         ) : (
                           <span className="text-primary">Ready</span>
                         )}
@@ -580,9 +590,10 @@ export function ImportCashFlowDialog({
             <p className="text-lg font-semibold text-foreground">Statement import complete</p>
             <div className="flex justify-center gap-4 text-sm">
               <span className="text-primary">{importResults.success} imported</span>
-              {importResults.skipped > 0 && <span className="text-amber-600">{importResults.skipped} skipped</span>}
+              {importResults.skipped > 0 && <span className="text-warning">{importResults.skipped} skipped</span>}
               {importResults.failed > 0 && <span className="text-destructive">{importResults.failed} failed</span>}
             </div>
+            {failReason && <p className="text-sm text-destructive">{failReason}</p>}
             <Button onClick={() => handleClose(false)}>Done</Button>
           </div>
         )}

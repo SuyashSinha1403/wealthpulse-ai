@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchCurrentRate, noRateMessage } from "@/lib/serverFunctions";
 import { useAuth } from "@/hooks/useAuth";
 import { useBaseCurrency, SUPPORTED_CURRENCIES, SupportedCurrency } from "@/hooks/useBaseCurrency";
 import { useExchangeRates } from "@/hooks/useExchangeRates";
@@ -11,10 +12,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
-import { Building2, CirclePlus, Landmark, Pencil, PiggyBank, Plus, Trash2, Wallet, WalletCards } from "lucide-react";
+import { CirclePlus, Pencil, Plus, Trash2, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import { AiInsightsSection } from "@/components/AiInsightsSection";
-import { PrototypeSyncPanel } from "@/components/PrototypeSyncPanel";
+import { saveErrorMessage } from "@/lib/saveError";
+import { afterFailure, PageLoad, type LoadState } from "@/components/PageLoad";
 
 interface BankAccount {
   id: string; bank_name: string; account_type: string; balance: number; notes: string | null;
@@ -24,6 +26,7 @@ interface BankAccount {
 const ACCOUNT_TYPES = ["Savings", "Current", "Salary", "Fixed Deposit", "Recurring Deposit", "NRI", "Wallet", "Cash", "Other"];
 
 const BankAccounts = () => {
+  const [loadState, setLoadState] = useState<LoadState>("loading");
   const { user, loading } = useAuth();
   const { baseCurrency } = useBaseCurrency();
   const { fetchRates, getRate } = useExchangeRates();
@@ -41,35 +44,31 @@ const BankAccounts = () => {
       error: authError,
     } = await supabase.auth.getUser();
 
-    console.log("Current user:", authUser?.id);
-    console.log("AUTH USER UUID:", authUser?.id);
-
     if (authError) {
       console.error("Bank accounts auth lookup failed", authError);
       toast.error(authError.message || "Failed to verify current user");
+      setLoadState(afterFailure);
       return;
     }
 
     if (!authUser) return;
 
-    console.log("Querying bank_accounts for:", authUser?.id);
     const { data, error } = await supabase
       .from("bank_accounts")
       .select("*")
       .eq("user_id", authUser.id)
       .order("created_at");
-    console.log("Bank account rows:", data?.length ?? 0, error ?? null);
-
-    console.log("Bank accounts query result:", data);
 
     if (error) {
       console.error("Bank accounts query failed", error);
       toast.error(error.message || "Failed to load bank accounts");
+      setLoadState(afterFailure);
       return;
     }
 
     const accts = (data as BankAccount[]) || [];
     setAccounts(accts);
+    setLoadState("ready");
 
     // Fetch FX rates for non-base currencies
     const pairs = accts.filter(a => a.currency !== baseCurrency).map(a => ({ from: a.currency, to: baseCurrency }));
@@ -78,7 +77,7 @@ const BankAccounts = () => {
 
   useEffect(() => {
     if (loading || !user) return;
-    fetchAccounts();
+    fetchAccounts().catch(() => setLoadState(afterFailure));
   }, [baseCurrency, loading, user]);
 
   const resetForm = () => { setForm({ bank_name: "", account_type: "Savings", balance: "", notes: "", currency: baseCurrency }); setEditing(null); };
@@ -87,21 +86,22 @@ const BankAccounts = () => {
     e.preventDefault();
     if (!user) return;
     const balance = Number(form.balance);
-    const fxRate = form.currency === baseCurrency ? 1 : getRate(form.currency, baseCurrency);
-    const baseValue = fxRate ? balance * fxRate : balance;
+    const fxRate = getRate(form.currency, baseCurrency) || (await fetchCurrentRate(form.currency, baseCurrency));
+    if (!fxRate) { toast.error(noRateMessage(form.currency, baseCurrency)); return; }
+    const baseValue = balance * fxRate;
 
     const payload = {
       user_id: user.id, bank_name: form.bank_name, account_type: form.account_type,
       balance, notes: form.notes || null, currency: form.currency,
-      fx_rate: fxRate || null, base_currency_value: baseValue,
+      fx_rate: fxRate, base_currency_value: baseValue,
     };
     if (editing) {
       const { error } = await supabase.from("bank_accounts").update(payload).eq("id", editing.id);
-      if (error) { toast.error(error.message); return; }
+      if (error) { toast.error(saveErrorMessage(error)); return; }
       toast.success("Updated");
     } else {
       const { error } = await supabase.from("bank_accounts").insert(payload);
-      if (error) { toast.error(error.message); return; }
+      if (error) { toast.error(saveErrorMessage(error)); return; }
       toast.success("Account added");
     }
     setOpen(false); resetForm(); fetchAccounts();
@@ -110,7 +110,7 @@ const BankAccounts = () => {
   const handleDelete = async () => {
     if (!deleteId) return;
     const { error } = await supabase.from("bank_accounts").delete().eq("id", deleteId);
-    if (error) { toast.error(error.message); } else { toast.success("Deleted"); }
+    if (error) { toast.error(saveErrorMessage(error)); } else { toast.success("Deleted"); }
     setDeleteId(null);
     fetchAccounts();
   };
@@ -122,13 +122,13 @@ const BankAccounts = () => {
   };
 
   const trackOptions = [
-    { title: "Savings account", description: "Track balances from banks not connected yet", bankName: "", accountType: "Savings", action: "Track", icon: Landmark },
-    { title: "Salary account", description: "Track monthly salary inflow and balance", bankName: "", accountType: "Salary", action: "Track", icon: Building2 },
-    { title: "Fixed Deposit", description: "Track principal, maturity value, and liquidity", bankName: "", accountType: "Fixed Deposit", action: "Track", icon: PiggyBank },
-    { title: "Recurring Deposit", description: "Track monthly deposits and target maturity", bankName: "", accountType: "Recurring Deposit", action: "Track", icon: WalletCards },
-    { title: "UPI / wallet", description: "Track Paytm, PhonePe, GPay, or prepaid wallet balance", bankName: "", accountType: "Wallet", action: "Track", icon: Wallet },
-    { title: "Cash", description: "Track cash kept outside bank accounts", bankName: "Cash", accountType: "Cash", action: "Add", icon: CirclePlus },
-    { title: "Other bank", description: "Track a bank not listed in sync providers", bankName: "", accountType: "Other", action: "Add", icon: CirclePlus },
+    { title: "Savings account", description: "Everyday savings with any bank", bankName: "", accountType: "Savings", action: "Track" },
+    { title: "Salary account", description: "Track monthly salary inflow and balance", bankName: "", accountType: "Salary", action: "Track" },
+    { title: "Fixed Deposit", description: "Track principal, maturity value, and liquidity", bankName: "", accountType: "Fixed Deposit", action: "Track" },
+    { title: "Recurring Deposit", description: "Track monthly deposits and target maturity", bankName: "", accountType: "Recurring Deposit", action: "Track" },
+    { title: "UPI / wallet", description: "Track Paytm, PhonePe, GPay, or prepaid wallet balance", bankName: "", accountType: "Wallet", action: "Track" },
+    { title: "Cash", description: "Track cash kept outside bank accounts", bankName: "Cash", accountType: "Cash", action: "Add" },
+    { title: "Other account", description: "Any account that doesn't fit above", bankName: "", accountType: "Other", action: "Add" },
   ];
 
   const openTrackAccount = (bankName: string, accountType: string) => {
@@ -155,16 +155,20 @@ const BankAccounts = () => {
     return `${form.currency} ${Number(form.balance).toLocaleString()} = ${formatCurrency(Number(form.balance) * rate, baseCurrency)} @ ${rate.toFixed(4)}`;
   })() : null;
 
+  if (loadState !== "ready") {
+    return <PageLoad title="Bank Accounts" state={loadState} onRetry={() => { setLoadState("loading"); fetchAccounts().catch(() => setLoadState(afterFailure)); }} />;
+  }
+
   return (
     <div className="space-y-6 animate-fade-in">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Bank Accounts</h1>
+          <h1 className="text-3xl font-bold leading-tight">Bank Accounts</h1>
           <p className="text-muted-foreground text-sm">Manage your bank balances</p>
         </div>
         <Dialog open={open} onOpenChange={(v) => { setOpen(v); if (!v) resetForm(); }}>
           <DialogTrigger asChild>
-            <Button className="gradient-primary text-primary-foreground gap-2"><Plus className="h-4 w-4" />Add Account</Button>
+            <Button className="gap-2"><Plus className="h-4 w-4" />Add Account</Button>
           </DialogTrigger>
           <DialogContent>
             <DialogHeader><DialogTitle>{editing ? "Edit" : "Add"} Bank Account</DialogTitle></DialogHeader>
@@ -189,72 +193,28 @@ const BankAccounts = () => {
               </div>
               {fxPreview && <p className="text-xs text-muted-foreground bg-muted px-3 py-2 rounded-lg">{fxPreview}</p>}
               <div className="space-y-1.5"><Label>Notes</Label><Textarea value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} rows={2} /></div>
-              <Button type="submit" className="w-full gradient-primary text-primary-foreground">{editing ? "Update" : "Add"}</Button>
+              <Button type="submit" className="w-full ">{editing ? "Update" : "Add"}</Button>
             </form>
           </DialogContent>
         </Dialog>
       </div>
 
-      <PrototypeSyncPanel
-        title="Link bank accounts for cash-flow intelligence"
-        description="Choose the account type first, then select your bank or upload a statement. Unsupported banks can still be tracked manually."
-        actions={[
-          { label: "Sync bank account", detail: "Savings, salary, current", providers: ["HDFC Bank", "SBI", "ICICI Bank", "Axis Bank", "Other bank"] },
-          { label: "Sync deposits", detail: "FD, RD, sweep balances", providers: ["HDFC Bank", "SBI", "ICICI Bank", "Bank statement"] },
-          { label: "Sync UPI / wallet", detail: "Wallet and UPI cash-flow signals", providers: ["Paytm", "PhonePe", "Google Pay", "Manual upload"] },
-          { label: "Upload statement", detail: "PDF/CSV fallback", providers: ["Bank PDF", "Bank CSV", "Account aggregator export", "Manual entry"] },
-        ]}
-        footnote="Prototype mode does not connect to real accounts. It demonstrates the consent screen and future integration path."
-      />
-
-      <section className="overflow-hidden rounded-2xl border border-border/70 bg-card/70 backdrop-blur-xl">
-        <div className="flex items-center justify-between gap-3 border-b border-border/70 px-4 py-4 sm:px-5">
-          <div>
-            <h2 className="text-lg font-semibold text-foreground">Track more accounts</h2>
-            <p className="text-sm text-muted-foreground">If your bank or wallet is not synced, add it manually so WealthPulse can include it in cash-flow planning.</p>
-          </div>
-        </div>
-        <div className="divide-y divide-border/70">
-          {trackOptions.map(({ title, description, bankName, accountType, action, icon: Icon }) => (
-            <button
-              key={title}
-              type="button"
-              onClick={() => openTrackAccount(bankName, accountType)}
-              className="flex w-full items-center gap-3 px-4 py-4 text-left transition-colors hover:bg-muted/40 sm:px-5"
-            >
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-emerald-400/15 bg-emerald-400/10">
-                <Icon className="h-5 w-5 text-emerald-300" />
-              </div>
-              <div className="min-w-0 flex-1">
-                <p className="font-semibold text-foreground">{title}</p>
-                <p className="mt-1 text-sm text-muted-foreground">{description}</p>
-              </div>
-              <div className="flex shrink-0 items-center gap-2 text-sm font-semibold text-foreground">
-                {action}
-                <CirclePlus className="h-5 w-5 text-emerald-300" />
-              </div>
-            </button>
-          ))}
-        </div>
-      </section>
-
-      <div className="stat-card">
-        <p className="text-sm text-muted-foreground">Total Bank Balance ({baseCurrency})</p>
-        <p className="text-2xl font-bold text-foreground">{formatCurrency(total, baseCurrency)}</p>
+      <div className="rounded-2xl bg-hero p-5 text-hero-foreground sm:p-6">
+        <p className="font-semibold">Total bank balance ({baseCurrency})</p>
+        <p className="font-display text-5xl font-extrabold leading-none text-hero-figure">{formatCurrency(total, baseCurrency)}</p>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 gap-4 empty:hidden md:grid-cols-2 lg:grid-cols-3">
         {accounts.map(a => (
           <div key={a.id} className="glass-card rounded-xl p-5 group">
             <div className="flex items-start justify-between">
               <div className="flex items-center gap-3">
-                <div className="h-10 w-10 rounded-lg bg-accent flex items-center justify-center"><Building2 className="h-5 w-5 text-accent-foreground" /></div>
                 <div>
                   <p className="font-semibold text-foreground">{a.bank_name}</p>
                   <p className="text-xs text-muted-foreground">{a.account_type} · {a.currency}</p>
                 </div>
               </div>
-              <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+              <div className="flex gap-1">
                 <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => handleEdit(a)}><Pencil className="h-3 w-3" /></Button>
                 <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => setDeleteId(a.id)}><Trash2 className="h-3 w-3" /></Button>
               </div>
@@ -269,11 +229,39 @@ const BankAccounts = () => {
       </div>
 
       {accounts.length === 0 && (
-        <div className="text-center py-16 text-muted-foreground">
-          <Building2 className="h-12 w-12 mx-auto mb-4 opacity-30" />
-          <p>No bank accounts added yet.</p>
+        <div className="flex flex-col items-start gap-4 rounded-2xl border border-border bg-card p-5 sm:p-6">
+          <p className="text-lg font-semibold">No accounts yet. Start with the one you use most.</p>
+          <Button className="gap-2" onClick={() => setOpen(true)}><Plus className="h-4 w-4" />Add account</Button>
         </div>
       )}
+
+      <section className="overflow-hidden rounded-2xl border border-border/70 bg-card">
+        <div className="flex items-center justify-between gap-3 px-4 pb-1 pt-5 sm:px-5">
+          <div>
+            <h2 className="text-xl font-bold leading-tight">Add an account</h2>
+            <p className="text-sm text-muted-foreground">Pick a type and enter the balance yourself. Update it whenever it changes.</p>
+          </div>
+        </div>
+        <div className="grid gap-x-10 px-4 pb-4 sm:grid-cols-2 sm:px-5">
+          {trackOptions.map(({ title, description, bankName, accountType, action }) => (
+            <button
+              key={title}
+              type="button"
+              onClick={() => openTrackAccount(bankName, accountType)}
+              className="flex w-full items-center gap-3 border-b border-border py-3.5 text-left hover:text-primary"
+            >
+              <div className="min-w-0 flex-1">
+                <p className="font-semibold text-foreground">{title}</p>
+                <p className="text-sm text-muted-foreground">{description}</p>
+              </div>
+              <div className="flex shrink-0 items-center gap-2 text-sm font-semibold text-foreground">
+                {action}
+                <CirclePlus className="h-5 w-5 text-primary" />
+              </div>
+            </button>
+          ))}
+        </div>
+      </section>
 
       <AiInsightsSection context="bank_accounts" />
 

@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { formatCurrency } from "@/lib/formatCurrency";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, ResponsiveContainer, LineChart, Line, Legend } from "recharts";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { TrendingUp, TrendingDown, AlertTriangle, Percent } from "lucide-react";
+import { TrendingUp, TrendingDown, Percent } from "lucide-react";
 
 interface ExpenseRow {
   amount: number;
@@ -11,24 +11,10 @@ interface ExpenseRow {
   category: string;
 }
 
-interface IncomeRow {
-  base_currency_value: number;
-  frequency: string;
-  date_received: string;
-}
-
-function toMonthlyEquivalent(amount: number, frequency: string): number {
-  switch (frequency) {
-    case "Quarterly": return amount / 3;
-    case "Yearly": return amount / 12;
-    case "One-time": return 0;
-    default: return amount;
-  }
-}
 
 interface Props {
   expenses: ExpenseRow[];
-  incomeEntries: IncomeRow[];
+  incomeMonths: { date: Date; amount: number }[];
   baseCurrency: string;
 }
 
@@ -39,7 +25,7 @@ const tooltipStyle = {
   color: "hsl(var(--foreground))",
 };
 
-export function CashFlowAnalytics({ expenses, incomeEntries, baseCurrency }: Props) {
+export function CashFlowAnalytics({ expenses, incomeMonths, baseCurrency }: Props) {
   const isMobile = useIsMobile();
   const chartHeight = isMobile ? 220 : 250;
 
@@ -92,16 +78,13 @@ export function CashFlowAnalytics({ expenses, incomeEntries, baseCurrency }: Pro
       })
       .reduce((s, e) => s + Number(e.base_currency_value || e.amount), 0);
 
-    const monthIncome = incomeEntries
-      .filter((e) => {
-        const d = new Date(e.date_received);
-        return d.getMonth() === curMonth && d.getFullYear() === curYear;
-      })
-      .reduce((s, e) => s + toMonthlyEquivalent(Number(e.base_currency_value), e.frequency), 0);
+    const monthIncome = incomeMonths
+      .filter(({ date }) => date.getMonth() === curMonth && date.getFullYear() === curYear)
+      .reduce((s, i) => s + i.amount, 0);
 
     if (monthIncome <= 0) return null;
     return { ratio: (monthExpense / monthIncome) * 100, expense: monthExpense, income: monthIncome };
-  }, [expenses, incomeEntries]);
+  }, [expenses, incomeMonths]);
 
   // Find the earliest data point across expenses and income
   const earliestDataMonth = useMemo(() => {
@@ -110,12 +93,11 @@ export function CashFlowAnalytics({ expenses, incomeEntries, baseCurrency }: Pro
       const d = new Date(e.date);
       if (!earliest || d < earliest) earliest = d;
     });
-    incomeEntries.forEach(e => {
-      const d = new Date(e.date_received);
-      if (!earliest || d < earliest) earliest = d;
+    incomeMonths.forEach(({ date }) => {
+      if (!earliest || date < earliest) earliest = date;
     });
     return earliest;
-  }, [expenses, incomeEntries]);
+  }, [expenses, incomeMonths]);
 
   // Generate month keys from earliest data to now (max 6 months)
   const dataMonths = useMemo(() => {
@@ -157,19 +139,16 @@ export function CashFlowAnalytics({ expenses, incomeEntries, baseCurrency }: Pro
         })
         .reduce((s, e) => s + Number(e.base_currency_value || e.amount), 0);
 
-      const inc = incomeEntries
-        .filter((e) => {
-          const d = new Date(e.date_received);
-          return d.getMonth() === m - 1 && d.getFullYear() === y;
-        })
-        .reduce((s, e) => s + toMonthlyEquivalent(Number(e.base_currency_value), e.frequency), 0);
+      const inc = incomeMonths
+        .filter(({ date }) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}` === key)
+        .reduce((s, i) => s + i.amount, 0);
 
       const savings = inc - exp;
       const rate = inc > 0 ? (savings / inc) * 100 : 0;
       const label = new Date(y, m - 1).toLocaleString("default", { month: "short" });
       return { name: label, rate: Math.round(rate * 10) / 10 };
     });
-  }, [expenses, incomeEntries, dataMonths]);
+  }, [expenses, incomeMonths, dataMonths]);
 
   // Category spending trend (top 3 categories, only months with data)
   const categoryTrend = useMemo(() => {
@@ -195,13 +174,13 @@ export function CashFlowAnalytics({ expenses, incomeEntries, baseCurrency }: Pro
   }, [expenses, topCategories, dataMonths]);
 
   const topCatNames = topCategories.slice(0, 3).map((c) => c.category);
-  const catColors = ["hsl(var(--chart-1))", "hsl(var(--chart-3))", "hsl(var(--chart-7)))", "hsl(var(--chart-7))"];
+  const catColors = ["hsl(var(--chart-1))", "hsl(var(--chart-3))", "hsl(var(--chart-5))", "hsl(var(--chart-7))"];
 
   const ratioColor = expenseToIncomeRatio
     ? expenseToIncomeRatio.ratio > 70
       ? "text-destructive"
       : expenseToIncomeRatio.ratio > 50
-      ? "text-yellow-500"
+      ? "text-warning"
       : "text-primary"
     : "text-muted-foreground";
 
@@ -210,10 +189,10 @@ export function CashFlowAnalytics({ expenses, incomeEntries, baseCurrency }: Pro
 
   return (
     <div className="space-y-5">
-      <h2 className="text-lg font-bold text-foreground">Spending Analytics</h2>
+      <h2 className="text-2xl font-bold leading-tight">Spending Analytics</h2>
 
       {/* Row 1: Expense Growth + Expense-to-Income Ratio */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(16rem,1fr))] gap-4">
         {expenseGrowth && (
           <div className="glass-card rounded-xl p-5">
             <div className="flex items-center gap-2 mb-2">
@@ -222,7 +201,7 @@ export function CashFlowAnalytics({ expenses, incomeEntries, baseCurrency }: Pro
               ) : (
                 <TrendingDown className="h-4 w-4 text-primary" />
               )}
-              <h3 className="font-semibold text-foreground text-sm">Expense Growth</h3>
+              <h3 className="font-semibold [font-family:inherit]">Expense Growth</h3>
             </div>
             <p className={`text-2xl font-bold ${expenseGrowth.pct >= 0 ? "text-destructive" : "text-primary"}`}>
               {expenseGrowth.pct >= 0 ? "+" : ""}{expenseGrowth.pct.toFixed(1)}%
@@ -237,14 +216,14 @@ export function CashFlowAnalytics({ expenses, incomeEntries, baseCurrency }: Pro
           <div className="glass-card rounded-xl p-5">
             <div className="flex items-center gap-2 mb-2">
               <Percent className="h-4 w-4 text-muted-foreground" />
-              <h3 className="font-semibold text-foreground text-sm">Expense-to-Income Ratio</h3>
+              <h3 className="font-semibold [font-family:inherit]">Expense-to-Income Ratio</h3>
             </div>
             <p className={`text-2xl font-bold ${ratioColor}`}>
               {expenseToIncomeRatio.ratio.toFixed(1)}%
             </p>
             <p className="text-xs text-muted-foreground mt-1">
               {expenseToIncomeRatio.ratio > 70
-                ? "High — consider reducing expenses"
+                ? "High. Look for something to cut"
                 : expenseToIncomeRatio.ratio > 50
                 ? "Moderate spending level"
                 : "Healthy spending level"}
@@ -256,15 +235,15 @@ export function CashFlowAnalytics({ expenses, incomeEntries, baseCurrency }: Pro
       {/* Row 2: Monthly Spending Trend + Top Categories */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div className="glass-card rounded-xl p-4 sm:p-6">
-          <h3 className="font-semibold text-foreground mb-4 text-sm">Monthly Spending Trend</h3>
+          <h3 className="mb-4 text-xl font-bold leading-tight">Monthly Spending Trend</h3>
           {monthlySpending.length > 0 ? (
             <ResponsiveContainer width="100%" height={chartHeight}>
               <LineChart data={monthlySpending}>
-                <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+                <CartesianGrid vertical={false} stroke="hsl(var(--border))" />
                 <XAxis dataKey="month" tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} />
-                <YAxis tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} tickFormatter={(v) => (v >= 1000 ? `${(v / 1000).toFixed(0)}k` : v)} />
+                <YAxis tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} tickFormatter={(v) => (Math.abs(v) >= 1000 ? `${(v / 1000).toFixed(0)}k` : v)} />
                 <Tooltip contentStyle={tooltipStyle} formatter={(value: number) => [formatCurrency(value, baseCurrency), "Expenses"]} />
-                <Line type="monotone" dataKey="amount" stroke="hsl(var(--primary))" strokeWidth={2} dot={{ fill: "hsl(var(--primary))" }} />
+                <Line type="monotone" dataKey="amount" stroke="hsl(var(--chart-2))" strokeWidth={2} dot={{ fill: "hsl(var(--chart-2))" }} />
               </LineChart>
             </ResponsiveContainer>
           ) : (
@@ -273,15 +252,15 @@ export function CashFlowAnalytics({ expenses, incomeEntries, baseCurrency }: Pro
         </div>
 
         <div className="glass-card rounded-xl p-4 sm:p-6">
-          <h3 className="font-semibold text-foreground mb-4 text-sm">Top Expense Categories</h3>
+          <h3 className="mb-4 text-xl font-bold leading-tight">Top Expense Categories</h3>
           {topCategories.length > 0 ? (
             <ResponsiveContainer width="100%" height={chartHeight}>
               <BarChart data={topCategories} layout="vertical">
-                <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
-                <XAxis type="number" tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} tickFormatter={(v) => (v >= 1000 ? `${(v / 1000).toFixed(0)}k` : v)} />
+                <CartesianGrid horizontal={false} stroke="hsl(var(--border))" />
+                <XAxis type="number" tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} tickFormatter={(v) => (Math.abs(v) >= 1000 ? `${(v / 1000).toFixed(0)}k` : v)} />
                 <YAxis dataKey="category" type="category" width={80} tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} />
                 <Tooltip contentStyle={tooltipStyle} formatter={(value: number) => [formatCurrency(value, baseCurrency), "Spent"]} />
-                <Bar dataKey="amount" fill="hsl(var(--primary))" radius={[0, 4, 4, 0]} />
+                <Bar dataKey="amount" barSize={18} fill="hsl(var(--chart-2))" radius={[0, 4, 4, 0]} />
               </BarChart>
             </ResponsiveContainer>
           ) : (
@@ -293,11 +272,11 @@ export function CashFlowAnalytics({ expenses, incomeEntries, baseCurrency }: Pro
       {/* Row 3: Savings Rate Trend + Category Spending Trend */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div className="glass-card rounded-xl p-4 sm:p-6">
-          <h3 className="font-semibold text-foreground mb-4 text-sm">Savings Rate Trend</h3>
+          <h3 className="mb-4 text-xl font-bold leading-tight">Savings Rate Trend</h3>
           {savingsRateTrend.some((d) => d.rate !== 0) ? (
             <ResponsiveContainer width="100%" height={chartHeight}>
               <LineChart data={savingsRateTrend}>
-                <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+                <CartesianGrid vertical={false} stroke="hsl(var(--border))" />
                 <XAxis dataKey="name" tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} />
                 <YAxis tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} tickFormatter={(v) => `${v}%`} />
                 <Tooltip contentStyle={tooltipStyle} formatter={(value: number) => [`${value}%`, "Savings Rate"]} />
@@ -311,14 +290,14 @@ export function CashFlowAnalytics({ expenses, incomeEntries, baseCurrency }: Pro
 
         {categoryTrend.length > 0 && topCatNames.length > 0 && (
           <div className="glass-card rounded-xl p-4 sm:p-6">
-            <h3 className="font-semibold text-foreground mb-4 text-sm">Category Spending Trend</h3>
+            <h3 className="mb-4 text-xl font-bold leading-tight">Category Spending Trend</h3>
             <ResponsiveContainer width="100%" height={chartHeight}>
               <LineChart data={categoryTrend}>
-                <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+                <CartesianGrid vertical={false} stroke="hsl(var(--border))" />
                 <XAxis dataKey="name" tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} />
-                <YAxis tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} tickFormatter={(v) => (v >= 1000 ? `${(v / 1000).toFixed(0)}k` : v)} />
+                <YAxis tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} tickFormatter={(v) => (Math.abs(v) >= 1000 ? `${(v / 1000).toFixed(0)}k` : v)} />
                 <Tooltip contentStyle={tooltipStyle} formatter={(value: number, name: string) => [formatCurrency(value, baseCurrency), name]} />
-                <Legend />
+                <Legend wrapperStyle={{ fontSize: 13 }} />
                 {topCatNames.map((cat, i) => (
                   <Line key={cat} type="monotone" dataKey={cat} stroke={catColors[i]} strokeWidth={2} dot={{ fill: catColors[i] }} />
                 ))}

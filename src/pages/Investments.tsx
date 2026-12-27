@@ -1,5 +1,7 @@
 import React, { useEffect, useState, useCallback, useMemo } from "react";
-import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL, supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/integrations/supabase/client";
+import { fetchAllRows } from "@/lib/fetchAllRows";
+import { callServerFunction, noRateMessage } from "@/lib/serverFunctions";
 import { useAuth } from "@/hooks/useAuth";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useStockPrices } from "@/hooks/useStockPrices";
@@ -7,7 +9,7 @@ import { useMutualFundNavs } from "@/hooks/useMutualFundNavs";
 import { useExchangeRates } from "@/hooks/useExchangeRates";
 import { useBaseCurrency, SUPPORTED_CURRENCIES } from "@/hooks/useBaseCurrency";
 import { formatCurrency } from "@/lib/formatCurrency";
-import { calculateXirr } from "@/lib/xirr";
+import { formatPct, yearlyReturn } from "@/lib/portfolioReturn";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -15,33 +17,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
-import {
-  BadgeIndianRupee,
-  BriefcaseBusiness,
-  Car,
-  CirclePlus,
-  FolderOpen,
-  Landmark,
-  PiggyBank,
-  Plus,
-  Pencil,
-  Trash2,
-  TrendingUp,
-  RefreshCw,
-  Wifi,
-  WifiOff,
-  ArrowUpDown,
-  ChevronDown,
-  ChevronRight,
-  Upload,
-  UserRound,
-} from "lucide-react";
+import { CirclePlus, Plus, Pencil, Trash2, TrendingUp, RefreshCw, ArrowUpDown, ChevronDown, ChevronRight, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { ImportInvestmentsDialog } from "@/components/ImportInvestmentsDialog";
 import { PortfolioAnalytics } from "@/components/PortfolioAnalytics";
 import { AiInsightsSection } from "@/components/AiInsightsSection";
-import { PrototypeSyncPanel } from "@/components/PrototypeSyncPanel";
-
+import { saveErrorMessage } from "@/lib/saveError";
+import { afterFailure, PageLoad, type LoadState } from "@/components/PageLoad";
 
 const MUTUAL_FUND_CLASSES = ["Mutual Funds", "Global Funds"];
 const API_CONNECTED_ASSET_CLASSES = ["US Stocks", "Indian Stocks", "Crypto", "Commodities", ...MUTUAL_FUND_CLASSES];
@@ -234,7 +216,6 @@ const toYahooTicker = (ticker: string, assetClass: string): string => normalizeA
 // Check if asset class is crypto
 const isCryptoClass = (cls: string) => cls === "Crypto";
 
-
 const emptyForm: FormState = {
   asset_class: "US Stocks",
   asset_name: "",
@@ -250,6 +231,7 @@ const emptyForm: FormState = {
 };
 
 const Investments = () => {
+  const [loadState, setLoadState] = useState<LoadState>("loading");
   const { user, loading } = useAuth();
   const isMobile = useIsMobile();
   const { baseCurrency } = useBaseCurrency();
@@ -298,69 +280,59 @@ const Investments = () => {
       error: authError,
     } = await supabase.auth.getUser();
 
-    console.log("Current user:", authUser?.id);
-    console.log("AUTH USER UUID:", authUser?.id);
-
     if (authError) {
       console.error("Investments auth lookup failed", authError);
       toast.error(authError.message || "Failed to verify current user");
+      setLoadState(afterFailure);
       return;
     }
 
     if (!authUser) return;
 
     const [invRes, txRes] = await Promise.all([
-      (async () => {
-        console.log("Querying investments for:", authUser?.id);
-        const result = await supabase
+      fetchAllRows((from, to) =>
+        supabase
           .from("investments")
           .select("*")
           .eq("user_id", authUser.id)
-          .order("created_at", { ascending: false });
-        console.log("Investments rows:", result.data?.length ?? 0, result.error ?? null);
-        return result;
-      })(),
-      (async () => {
-        console.log("Querying investment_transactions for:", authUser?.id);
-        const result = await supabase
+          .order("created_at", { ascending: false })
+          .order("id")
+          .range(from, to)
+      ),
+      fetchAllRows((from, to) =>
+        supabase
           .from("investment_transactions")
           .select("*")
           .eq("user_id", authUser.id)
-          .order("transaction_date", { ascending: true });
-        console.log("Investment transaction rows:", result.data?.length ?? 0, result.error ?? null);
-        return result;
-      })(),
+          .order("transaction_date", { ascending: true })
+          .order("id")
+          .range(from, to)
+      ),
     ]);
-
-    console.log("Investments query result:", {
-      investments: invRes.data,
-      investmentTransactions: txRes.data,
-    });
 
     const anyError = invRes.error || txRes.error;
     if (anyError) {
       console.error("Investments query failed", anyError);
       toast.error(anyError.message || "Failed to load investments");
+      setLoadState(afterFailure);
       return;
     }
 
     setInvestments((invRes.data as Investment[]) || []);
     setTransactions((txRes.data as Transaction[]) || []);
+    setLoadState("ready");
   }, [loading]);
 
   useEffect(() => {
     if (loading || !user) return;
-    fetchInvestments();
+    fetchInvestments().catch(() => setLoadState(afterFailure));
   }, [fetchInvestments, loading, user]);
 
   // Helper: fetch historical FX rate for a specific date
   const fetchHistoricalFx = useCallback(async (from: string, to: string, date: string): Promise<number> => {
     if (from === to) return 1;
     try {
-      const url = `${SUPABASE_URL}/functions/v1/exchange-rate?from=${from}&to=${to}&date=${date}`;
-      const res = await fetch(url, {
-        headers: { apikey: SUPABASE_PUBLISHABLE_KEY },
-      });
+      const res = await callServerFunction(`exchange-rate?from=${from}&to=${to}&date=${date}`);
       const json = await res.json();
       const key = `${from}-${to}`;
       const rate = json?.data?.[key]?.rate;
@@ -368,10 +340,13 @@ const Investments = () => {
     } catch (e) {
       console.error("Failed to fetch historical FX:", e);
     }
-    // Fallback to current rate
-    const currentRate = getRate(from, to);
-    return currentRate || 1;
+    // Fall back to today's rate. 0 means there is none, and nothing should be saved with it.
+    return getRate(from, to);
   }, [getRate]);
+
+  // A purchase with no saved rate uses today's rate until its own is filled in, never one to one.
+  const purchaseRate = (tx: Transaction) =>
+    Number(tx.fx_rate_at_purchase) || (tx.currency === baseCurrency ? 1 : getRate(tx.currency, baseCurrency) || Number(investments.find((i) => i.id === tx.investment_id)?.fx_rate) || 0);
 
   // Build aggregated holdings from transactions for API-connected assets
   const aggregatedHoldings = useMemo(() => {
@@ -383,7 +358,7 @@ const Investments = () => {
       if (existing) {
         existing.totalQty += Number(tx.quantity);
         existing.totalInvestedValue += Number(tx.quantity) * Number(tx.buy_price);
-        existing.totalInvestedBase += Number(tx.quantity) * Number(tx.buy_price) * (Number(tx.fx_rate_at_purchase) || 1);
+        existing.totalInvestedBase += Number(tx.quantity) * Number(tx.buy_price) * purchaseRate(tx);
         existing.transactions.push(tx);
       } else {
         const qty = Number(tx.quantity);
@@ -397,7 +372,7 @@ const Investments = () => {
           totalQty: qty,
           weightedAvgPrice: price, // will recalc below
           totalInvestedValue: qty * price,
-          totalInvestedBase: qty * price * (Number(tx.fx_rate_at_purchase) || 1),
+          totalInvestedBase: qty * price * purchaseRate(tx),
           transactions: [tx],
         });
       }
@@ -409,7 +384,8 @@ const Investments = () => {
     }
     
     return map;
-  }, [transactions]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [transactions, investments, rates, baseCurrency]);
 
   // Backfill transactions missing fx_rate_at_purchase
   useEffect(() => {
@@ -423,6 +399,7 @@ const Investments = () => {
       for (const tx of toBackfill) {
         try {
           const rate = await fetchHistoricalFx(tx.currency, baseCurrency, tx.transaction_date);
+          if (!rate) continue;
           await supabase
             .from("investment_transactions")
             .update({ fx_rate_at_purchase: rate } as any)
@@ -500,8 +477,9 @@ const Investments = () => {
         const avgBuy = agg ? agg.weightedAvgPrice : (Number(i.avg_buy_price) || 0);
         const currentValue = livePrice * qty;
         const investedValue = avgBuy * qty;
-        const fxRate = i.currency === baseCurrency ? 1 : getRate(i.currency, baseCurrency);
-        const baseCurrencyValue = currentValue * (fxRate || 1);
+        const fxRate = getRate(i.currency, baseCurrency) || Number(i.fx_rate) || 0;
+        if (!fxRate) return null; // no rate yet: a dollar value must not be stored as rupees
+        const baseCurrencyValue = currentValue * fxRate;
         const priceTimestamp = new Date().toISOString();
         return supabase
           .from("investments")
@@ -511,7 +489,7 @@ const Investments = () => {
             invested_value: investedValue,
             quantity: qty,
             avg_buy_price: avgBuy,
-            fx_rate: fxRate || null,
+            fx_rate: fxRate,
             base_currency_value: baseCurrencyValue,
             last_updated: priceTimestamp,
             last_price_update: priceTimestamp,
@@ -547,6 +525,7 @@ const Investments = () => {
     const fxRate = form.currency !== baseCurrency
       ? (formHistoricalFx || await fetchHistoricalFx(form.currency, baseCurrency, txDate))
       : 1;
+    if (!fxRate) { toast.error(noRateMessage(form.currency, baseCurrency)); return; }
 
     // If adding another lot to existing holding
     if (form.mode === "add_lot" && existingInvestmentForTicker && apiConnected) {
@@ -567,7 +546,7 @@ const Investments = () => {
         transaction_type: "buy",
       } as any);
       
-      if (error) { toast.error(error.message); return; }
+      if (error) { toast.error(saveErrorMessage(error)); return; }
       toast.success(`Added purchase lot for ${form.ticker_symbol}`);
       setOpen(false);
       resetForm();
@@ -596,25 +575,24 @@ const Investments = () => {
       payload.invested_value = avg * qty;
       payload.current_value = null;
       payload.last_price_update = null;
-      payload.base_currency_value = avg * qty * (fxRate || 1);
+      payload.base_currency_value = avg * qty * fxRate;
     } else {
       const inv = Number(form.invested_value);
       const cur = form.current_value.trim() === "" ? null : Number(form.current_value);
       payload.invested_value = inv;
       payload.current_value = cur;
       payload.last_price_update = null;
-      payload.base_currency_value = (cur ?? inv) * (fxRate || 1);
+      payload.base_currency_value = (cur ?? inv) * fxRate;
     }
 
     if (editing) {
       const { error } = await supabase.from("investments").update(payload as any).eq("id", editing.id);
-      if (error) { toast.error(error.message); return; }
+      if (error) { toast.error(saveErrorMessage(error)); return; }
       
       // If editing an API asset, also update/replace the synthetic transaction
       if (apiConnected && editing.api_connected) {
-        // Delete old transactions for this investment and create fresh one
-        await supabase.from("investment_transactions").delete().eq("investment_id", editing.id);
-        await supabase.from("investment_transactions").insert({
+        // Save the new purchase record first, then remove the ones it replaces, so none is lost if a save fails
+        const { data: freshLot, error: lotError } = await supabase.from("investment_transactions").insert({
           user_id: user.id,
           investment_id: editing.id,
           ticker_symbol: normalizedTicker,
@@ -626,17 +604,19 @@ const Investments = () => {
           fx_rate_at_purchase: fxRate || null,
           transaction_date: txDate,
           transaction_type: "buy",
-        } as any);
+        } as any).select("id").single();
+        if (lotError || !freshLot) { toast.error("The purchase record couldn't be updated. Save the investment again."); fetchInvestments(); return; }
+        await supabase.from("investment_transactions").delete().eq("investment_id", editing.id).neq("id", freshLot.id);
       }
       toast.success("Investment updated");
     } else {
       const { data: inserted, error } = await supabase.from("investments").insert(payload as any).select().single();
-      if (error) { toast.error(error.message); return; }
+      if (error) { toast.error(saveErrorMessage(error)); return; }
       
       // Create initial transaction for API-connected assets
       if (apiConnected && inserted) {
         const insertedId = (inserted as any).id;
-        await supabase.from("investment_transactions").insert({
+        const { error: lotError } = await supabase.from("investment_transactions").insert({
           user_id: user.id,
           investment_id: insertedId,
           ticker_symbol: normalizedTicker,
@@ -649,6 +629,7 @@ const Investments = () => {
           transaction_date: txDate,
           transaction_type: "buy",
         } as any);
+        if (lotError) toast.error("The investment was added, but not its purchase record. Open it and add the purchase.");
 
         // Fetch asset name from price API and persist it
         try {
@@ -660,8 +641,7 @@ const Investments = () => {
             companyName = COMMODITY_NAMES[normalizedTicker!] || normalizedTicker!;
           } else {
             const yahooT = normalizeApiTicker(normalizedTicker!, form.asset_class);
-            const url = `${SUPABASE_URL}/functions/v1/stock-price?ticker=${yahooT}`;
-            const res = await fetch(url, { headers: { apikey: SUPABASE_PUBLISHABLE_KEY } });
+            const res = await callServerFunction(`stock-price?ticker=${yahooT}`);
             const json = await res.json();
             companyName = json?.data?.[yahooT]?.name;
           }
@@ -681,7 +661,7 @@ const Investments = () => {
   const confirmDelete = async () => {
     if (!deleteId) return;
     const { error } = await supabase.from("investments").delete().eq("id", deleteId);
-    if (error) toast.error(error.message);
+    if (error) toast.error(saveErrorMessage(error));
     else { toast.success("Deleted"); fetchInvestments(); }
     setDeleteId(null);
   };
@@ -706,7 +686,7 @@ const Investments = () => {
       if (inv && inv.currency !== baseCurrency) {
         setTxFxLoading(true);
         const rate = await fetchHistoricalFx(inv.currency, baseCurrency, today);
-        setTxForm((f) => ({ ...f, fx_rate_at_purchase: rate.toString() }));
+        setTxForm((f) => ({ ...f, fx_rate_at_purchase: rate ? rate.toString() : "" }));
         setTxFxLoading(false);
       } else {
         setTxForm((f) => ({ ...f, fx_rate_at_purchase: "1" }));
@@ -722,7 +702,7 @@ const Investments = () => {
     if (inv && inv.currency !== baseCurrency && newDate) {
       setTxFxLoading(true);
       const rate = await fetchHistoricalFx(inv.currency, baseCurrency, newDate);
-      setTxForm((f) => ({ ...f, fx_rate_at_purchase: rate.toString() }));
+      setTxForm((f) => ({ ...f, fx_rate_at_purchase: rate ? rate.toString() : "" }));
       setTxFxLoading(false);
     }
   };
@@ -749,11 +729,11 @@ const Investments = () => {
 
     if (txEditing) {
       const { error } = await supabase.from("investment_transactions").update(payload as any).eq("id", txEditing.id);
-      if (error) { toast.error(error.message); return; }
+      if (error) { toast.error(saveErrorMessage(error)); return; }
       toast.success("Transaction updated");
     } else {
       const { error } = await supabase.from("investment_transactions").insert(payload as any);
-      if (error) { toast.error(error.message); return; }
+      if (error) { toast.error(saveErrorMessage(error)); return; }
       toast.success("Purchase lot added");
     }
     setTxDialogOpen(false);
@@ -764,7 +744,7 @@ const Investments = () => {
   const confirmTxDelete = async () => {
     if (!txDeleteId) return;
     const { error } = await supabase.from("investment_transactions").delete().eq("id", txDeleteId);
-    if (error) toast.error(error.message);
+    if (error) toast.error(saveErrorMessage(error));
     else { toast.success("Transaction deleted"); fetchInvestments(); }
     setTxDeleteId(null);
   };
@@ -809,7 +789,7 @@ const Investments = () => {
       if (pairs.length > 0) fetchRates(pairs);
       toast.success("Refreshing prices & rates…");
     } else {
-      toast.info("No API-connected assets to refresh");
+      toast.info("None of these have a live price to refresh");
     }
   };
 
@@ -891,7 +871,7 @@ const Investments = () => {
 
     // Manual assets
     const investedNative = Number(inv.invested_value);
-    const currentNative = Number(inv.current_value);
+    const currentNative = Number(inv.current_value ?? inv.invested_value);
     const investedBase = investedNative * currentFxToBase;
     const currentBase = currentNative * currentFxToBase;
     const investedDisplay = toDisplay(investedNative, investedBase, inv.currency);
@@ -914,7 +894,13 @@ const Investments = () => {
 
   const totalDisplay = investments.reduce((s, i) => s + getDisplayValues(i).currentValue, 0);
   const totalInvested = investments.reduce((s, i) => s + getDisplayValues(i).investedValue, 0);
-
+  const portfolioXirr = yearlyReturn(
+    transactions,
+    investments.map((i) => {
+      const v = getDisplayValues(i);
+      return { id: i.id, value: v.baseCurrencyValue, fxRate: v.fxRate };
+    })
+  );
 
   const apiAssetSelected = isApiClass(form.asset_class);
 
@@ -929,14 +915,14 @@ const Investments = () => {
   };
 
   const trackOptions = [
-    { title: "Vehicle", description: "Track your automobile assets", assetClass: "Vehicle", action: "Track", icon: Car },
-    { title: "EPF", description: "Track your retirement balance", assetClass: "EPF", action: "Track", icon: UserRound },
-    { title: "SIF", description: "Specialised Investment Fund", assetClass: "Custom Asset", action: "Track", icon: FolderOpen },
-    { title: "Bonds", description: "Fixed income for your portfolio", assetClass: "Bonds", action: "Track", icon: BadgeIndianRupee },
-    { title: "PPF", description: "Long-term tax-free savings", assetClass: "PPF", action: "Track", icon: PiggyBank },
-    { title: "ESOPs / RSUs", description: "Manage your company equity", assetClass: "ESOPs / RSUs", action: "Track", icon: BriefcaseBusiness },
-    { title: "Fixed Deposits", description: "Secure returns on your savings", assetClass: "Fixed Deposits", action: "Track", icon: Landmark },
-    { title: "Other broker", description: "Track a broker not listed above", assetClass: "Custom Asset", action: "Add", icon: CirclePlus },
+    { title: "Vehicle", description: "Track your automobile assets", assetClass: "Vehicle", action: "Track" },
+    { title: "EPF", description: "Track your retirement balance", assetClass: "EPF", action: "Track" },
+    { title: "SIF", description: "Specialised Investment Fund", assetClass: "Custom Asset", action: "Track" },
+    { title: "Bonds", description: "Fixed income for your portfolio", assetClass: "Bonds", action: "Track" },
+    { title: "PPF", description: "Long-term tax-free savings", assetClass: "PPF", action: "Track" },
+    { title: "ESOPs / RSUs", description: "Manage your company equity", assetClass: "ESOPs / RSUs", action: "Track" },
+    { title: "Fixed Deposits", description: "Secure returns on your savings", assetClass: "Fixed Deposits", action: "Track" },
+    { title: "Something else", description: "Any asset not listed here", assetClass: "Custom Asset", action: "Add" },
   ];
 
   const openTrackAsset = (assetClass: string, title: string) => {
@@ -945,7 +931,7 @@ const Investments = () => {
     setForm({
       ...emptyForm,
       asset_class: assetClass,
-      asset_name: title === "Other broker" ? "" : title,
+      asset_name: title === "Something else" ? "" : title,
       currency: defaultCur,
       transaction_date: new Date().toISOString().split("T")[0],
     });
@@ -1017,12 +1003,16 @@ const Investments = () => {
     }
   }, [form.currency]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  if (loadState !== "ready") {
+    return <PageLoad title="Investments" state={loadState} onRetry={() => { setLoadState("loading"); fetchInvestments().catch(() => setLoadState(afterFailure)); }} />;
+  }
+
   return (
     <div className="space-y-6 animate-fade-in">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Investments</h1>
+          <h1 className="text-3xl font-bold leading-tight">Investments</h1>
           <p className="text-muted-foreground text-sm">Track your portfolio across asset classes</p>
         </div>
         <div className="flex items-center gap-2">
@@ -1057,7 +1047,7 @@ const Investments = () => {
           />
           <Dialog open={open} onOpenChange={(v) => { setOpen(v); if (!v) resetForm(); }}>
             <DialogTrigger asChild>
-              <Button size={isMobile ? "sm" : "default"} className="gradient-primary text-primary-foreground gap-2"><Plus className="h-4 w-4" />Add</Button>
+              <Button size={isMobile ? "sm" : "default"} className="gap-2"><Plus className="h-4 w-4" />Add</Button>
             </DialogTrigger>
             <DialogContent className="sm:max-w-md max-h-[90vh] overflow-y-auto">
               <DialogHeader>
@@ -1241,7 +1231,7 @@ const Investments = () => {
                     <Textarea value={form.notes} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} rows={2} />
                   </div>
                 )}
-                <Button type="submit" className="w-full gradient-primary text-primary-foreground">
+                <Button type="submit" className="w-full ">
                   {editing ? "Update" : form.mode === "add_lot" ? "Add Purchase Lot" : "Add"} Investment
                 </Button>
               </form>
@@ -1250,109 +1240,24 @@ const Investments = () => {
         </div>
       </div>
 
-      <PrototypeSyncPanel
-        title="Sync investments from your brokers"
-        description="Choose what you want to sync first. WealthPulse would then ask for the right broker, registrar, or statement source with read-only consent."
-        actions={[
-          { label: "Sync demat account", detail: "Equities, ETFs, SGBs", providers: ["Zerodha", "Groww", "Upstox", "Angel One", "Other broker"] },
-          { label: "Sync mutual funds", detail: "CAS, AMCs, registrar data", providers: ["Consolidated CAS", "CAMS", "KFintech", "Groww"] },
-          { label: "Sync bonds", detail: "RBI bonds, SGBs, debt holdings", providers: ["RBI Retail Direct", "GoldenPi", "Wint Wealth", "Manual upload"] },
-          { label: "Sync fixed income", detail: "FDs, RDs, NPS, PPF", providers: ["Bank statement", "NPS CRA", "EPFO", "Manual upload"] },
-        ]}
-        footnote="In a real build this would use broker/OAuth, CAS, or statement imports with read-only consent. In demo mode it only shows the intended product flow."
-      />
-
-      <section className="overflow-hidden rounded-2xl border border-border/70 bg-card/70 backdrop-blur-xl">
-        <div className="flex items-center justify-between gap-3 border-b border-border/70 px-4 py-4 sm:px-5">
-          <div>
-            <h2 className="text-lg font-semibold text-foreground">Track more investments</h2>
-            <p className="text-sm text-muted-foreground">If your broker or asset is not synced, add it manually and let WealthPulse include it in your plan.</p>
-          </div>
-        </div>
-        <div className="divide-y divide-border/70">
-          {trackOptions.map(({ title, description, assetClass, action, icon: Icon }) => (
-            <button
-              key={title}
-              type="button"
-              onClick={() => openTrackAsset(assetClass, title)}
-              className="flex w-full items-center gap-3 px-4 py-4 text-left transition-colors hover:bg-muted/40 sm:px-5"
-            >
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-emerald-400/15 bg-emerald-400/10">
-                <Icon className="h-5 w-5 text-emerald-300" />
-              </div>
-              <div className="min-w-0 flex-1">
-                <p className="font-semibold text-foreground">{title}</p>
-                <p className="mt-1 text-sm text-muted-foreground">{description}</p>
-              </div>
-              <div className="flex shrink-0 items-center gap-2 text-sm font-semibold text-foreground">
-                {action}
-                <CirclePlus className="h-5 w-5 text-emerald-300" />
-              </div>
-            </button>
-          ))}
-        </div>
-      </section>
-
       {/* Summary cards - Compact */}
       <div className="grid gap-3 grid-cols-2 sm:grid-cols-3">
         <div className="glass-card rounded-xl p-3 sm:p-4">
-          <div className="text-xs text-muted-foreground mb-0.5">Invested</div>
-          <div className="text-lg sm:text-xl font-bold">{formatCurrency(totalInvested, displayCurrency)}</div>
+          <div className="text-sm text-muted-foreground">Invested</div>
+          <div className="font-display text-2xl font-bold leading-tight">{formatCurrency(totalInvested, displayCurrency)}</div>
         </div>
         <div className="glass-card rounded-xl p-3 sm:p-4">
-          <div className="text-xs text-muted-foreground mb-0.5">Current</div>
-          <div className="text-lg sm:text-xl font-bold">{formatCurrency(totalDisplay, displayCurrency)}</div>
+          <div className="text-sm text-muted-foreground">Current</div>
+          <div className="font-display text-2xl font-bold leading-tight">{formatCurrency(totalDisplay, displayCurrency)}</div>
         </div>
         <div className="glass-card rounded-xl p-3 sm:p-4 cursor-pointer select-none col-span-2 sm:col-span-1" onClick={() => setShowXirr((v) => !v)}>
-          <div className="text-xs text-muted-foreground mb-0.5">{showXirr ? "XIRR" : "Returns"}</div>
+          <div className="text-sm text-muted-foreground">{showXirr ? "Yearly return (XIRR)" : "Returns"}</div>
           {(() => {
               if (showXirr) {
-                // Build cashflows in displayCurrency terms
-                const cashflows: { date: Date; amount: number }[] = [];
-
-                const baseToDisplay =
-                  displayCurrency === baseCurrency ? 1 : getRate(baseCurrency, displayCurrency);
-
-                const txAmountToDisplay = (tx: Transaction, nativeAmt: number) => {
-                  if (displayCurrency === tx.currency) return nativeAmt;
-
-                  // Convert native -> base (prefer stored historical FX)
-                  const fxToBase =
-                    tx.currency === baseCurrency
-                      ? 1
-                      : Number(tx.fx_rate_at_purchase) || getRate(tx.currency, baseCurrency) || 0;
-
-                  const baseAmt = fxToBase ? nativeAmt * fxToBase : 0;
-
-                  if (displayCurrency === baseCurrency) return baseAmt;
-                  if (!baseToDisplay) return 0;
-
-                  return baseAmt * baseToDisplay;
-                };
-
-                for (const tx of transactions) {
-                  const native = tx.quantity * tx.buy_price;
-                  const amt = txAmountToDisplay(tx, native);
-
-                  if (tx.transaction_type === "buy") {
-                    cashflows.push({ date: new Date(tx.transaction_date), amount: -amt });
-                  } else if (tx.transaction_type === "sell") {
-                    cashflows.push({ date: new Date(tx.transaction_date), amount: amt });
-                  }
-                }
-              if (cashflows.length === 0 || totalDisplay <= 0) {
-                return (
-                  <p className="text-xl font-bold text-muted-foreground">
-                    N/A
-                    <span className="text-xs text-muted-foreground ml-2">tap to toggle</span>
-                  </p>
-                );
-              }
-              cashflows.push({ date: new Date(), amount: totalDisplay });
-              const xirr = calculateXirr(cashflows);
               return (
-                <p className={`text-xl font-bold ${xirr !== null && xirr >= 0 ? "text-primary" : "text-destructive"}`}>
-                  {xirr !== null ? `${xirr >= 0 ? "+" : ""}${xirr.toFixed(2)}%` : "N/A"}
+                <p className={`text-xl font-bold ${portfolioXirr === null ? "text-muted-foreground" : portfolioXirr >= 0 ? "text-primary" : "text-destructive"}`}>
+                  {formatPct(portfolioXirr, 2)}
+                  {displayCurrency !== baseCurrency && <span className="text-xs text-muted-foreground ml-2">in {baseCurrency}</span>}
                   <span className="text-xs text-muted-foreground ml-2">tap to toggle</span>
                 </p>
               );
@@ -1369,20 +1274,19 @@ const Investments = () => {
         </div>
       </div>
 
-
       {/* Portfolio Analytics */}
       <PortfolioAnalytics
         investments={investments}
-        transactions={transactions}
         displayCurrency={displayCurrency}
         baseCurrency={baseCurrency}
         getDisplayValues={getDisplayValues}
         toYahooTicker={toYahooTicker}
         mfPrices={mfPrices}
+        portfolioXirr={portfolioXirr}
       />
 
       {/* Asset Class Tabs */}
-      <div className="overflow-x-auto -mx-4 px-4 sm:mx-0 sm:px-0">
+      {investments.length > 0 && <div className="overflow-x-auto -mx-4 px-4 sm:mx-0 sm:px-0">
         <div className="flex items-center gap-1 min-w-max pb-1">
           {ASSET_CLASS_TABS.map((tab) => {
             const count = investments.filter((i) => tab.dbClasses.includes(i.asset_class)).length;
@@ -1403,10 +1307,10 @@ const Investments = () => {
             );
           })}
         </div>
-      </div>
+      </div>}
 
       {/* Holdings for selected tab */}
-      {(() => {
+      {investments.length > 0 && (() => {
         const activeTab = ASSET_CLASS_TABS.find((t) => t.label === activeAssetTab);
         if (!activeTab) return null;
         const tabInvestments = investments.filter((i) => activeTab.dbClasses.includes(i.asset_class));
@@ -1476,8 +1380,8 @@ const Investments = () => {
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0 flex-1">
                               <p className="text-sm font-semibold text-foreground truncate flex items-center gap-1.5">
-                                {isCryptoClass(inv.asset_class) && <span className="inline-flex items-center justify-center h-4 w-4 rounded-full bg-amber-500/20 text-amber-500 text-[10px] font-bold shrink-0">₿</span>}
-                                {isCommodityClass(inv.asset_class) && <span className="inline-flex items-center justify-center h-4 w-4 rounded-full bg-yellow-500/20 text-yellow-500 text-[10px] font-bold shrink-0">◆</span>}
+                                {isCryptoClass(inv.asset_class) && <span className="inline-flex items-center justify-center h-4 w-4 rounded-full bg-warning/20 text-warning text-xs font-bold shrink-0">₿</span>}
+                                {isCommodityClass(inv.asset_class) && <span className="inline-flex items-center justify-center h-4 w-4 rounded-full bg-warning/20 text-warning text-xs font-bold shrink-0">◆</span>}
                                 {displayName || inv.asset_name}
                               </p>
                               <div className="flex items-center gap-2 mt-0.5">
@@ -1505,15 +1409,15 @@ const Investments = () => {
 
                           <div className="grid grid-cols-3 gap-2 pt-1 border-t border-border/30">
                             <div>
-                              <p className="text-[11px] text-muted-foreground">Invested</p>
+                              <p className="text-xs text-muted-foreground">Invested</p>
                               <p className="text-sm font-semibold text-foreground">{formatCurrency(d.investedValue, displayCurrency)}</p>
                             </div>
                             <div>
-                              <p className="text-[11px] text-muted-foreground">Current Value</p>
+                              <p className="text-xs text-muted-foreground">Current Value</p>
                               <p className="text-sm font-semibold text-foreground">{formatCurrency(d.currentValue, displayCurrency)}</p>
                             </div>
                             <div className="text-right">
-                              <p className="text-[11px] text-muted-foreground">Total Return</p>
+                              <p className="text-xs text-muted-foreground">Total Return</p>
                               <p className={`text-xs font-medium ${d.pnlPct >= 0 ? "text-primary" : "text-destructive"}`}>
                                 {d.pnlPct >= 0 ? "▲" : "▼"} {Math.abs(d.pnlPct).toFixed(2)}%
                               </p>
@@ -1539,20 +1443,20 @@ const Investments = () => {
                             return (
                               <div className="bg-muted/30 rounded-lg p-3 space-y-2">
                                 <div className="flex items-center justify-between">
-                                  <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Purchase History</h4>
-                                  <Button variant="outline" size="sm" className="h-6 text-[11px] gap-1" onClick={() => openTxDialog(inv.id)}>
+                                  <h4 className="text-xs font-semibold text-muted-foreground">Purchase History</h4>
+                                  <Button variant="outline" size="sm" className="h-6 text-xs gap-1" onClick={() => openTxDialog(inv.id)}>
                                     <Plus className="h-3 w-3" /> Add
                                   </Button>
                                 </div>
                                 {txList.length === 0 ? (
                                   <p className="text-xs text-muted-foreground">No transaction records.</p>
                                 ) : txList.map((tx) => {
-                                  const txInvestedBase = Number(tx.quantity) * Number(tx.buy_price) * (Number(tx.fx_rate_at_purchase) || 1);
+                                  const txInvestedBase = Number(tx.quantity) * Number(tx.buy_price) * purchaseRate(tx);
                                   return (
                                     <div key={tx.id} className="flex items-center justify-between py-1.5 border-b border-border/20 last:border-0">
                                       <div>
                                         <p className="text-xs text-foreground">{formatQty(Number(tx.quantity))} × {Number(tx.buy_price).toFixed(2)} {tx.currency}</p>
-                                        <p className="text-[11px] text-muted-foreground">{tx.transaction_date} · FX {tx.fx_rate_at_purchase ? Number(tx.fx_rate_at_purchase).toFixed(2) : "—"}</p>
+                                        <p className="text-xs text-muted-foreground">{tx.transaction_date} · FX {tx.fx_rate_at_purchase ? Number(tx.fx_rate_at_purchase).toFixed(2) : "—"}</p>
                                       </div>
                                       <div className="flex items-center gap-2">
                                         <span className="text-xs font-medium text-foreground">{formatCurrency(txInvestedBase, baseCurrency)}</span>
@@ -1608,8 +1512,8 @@ const Investments = () => {
                                   </td>
                                   <td className="py-2.5 pr-3 font-medium text-foreground">
                                     <span className="flex items-center gap-1.5">
-                                      {isCryptoClass(inv.asset_class) && <span className="inline-flex items-center justify-center h-4 w-4 rounded-full bg-amber-500/20 text-amber-500 text-[10px] font-bold shrink-0">₿</span>}
-                                      {isCommodityClass(inv.asset_class) && <span className="inline-flex items-center justify-center h-4 w-4 rounded-full bg-yellow-500/20 text-yellow-500 text-[10px] font-bold shrink-0">◆</span>}
+                                      {isCryptoClass(inv.asset_class) && <span className="inline-flex items-center justify-center h-4 w-4 rounded-full bg-warning/20 text-warning text-xs font-bold shrink-0">₿</span>}
+                                      {isCommodityClass(inv.asset_class) && <span className="inline-flex items-center justify-center h-4 w-4 rounded-full bg-warning/20 text-warning text-xs font-bold shrink-0">◆</span>}
                                       {isApi ? inv.ticker_symbol : inv.asset_name}
                                       {hasError && <span title="Price fetch failed" className="text-xs">⚠️</span>}
                                     </span>
@@ -1627,7 +1531,7 @@ const Investments = () => {
                                   <td className={`text-right py-2.5 px-3 font-medium ${d.pnl >= 0 ? "text-primary" : "text-destructive"}`}>{formatCurrency(d.pnl, displayCurrency)}</td>
                                   <td className={`text-right py-2.5 px-3 ${d.pnlPct >= 0 ? "text-primary" : "text-destructive"}`}>{d.pnlPct.toFixed(1)}%</td>
                                   <td className="text-right py-2.5 pl-3" onClick={(e) => e.stopPropagation()}>
-                                    <div className="flex justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                                    <div className="flex justify-end gap-1">
                                       <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => handleEdit(inv)}><Pencil className="h-3 w-3" /></Button>
                                       <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => setDeleteId(inv.id)}><Trash2 className="h-3 w-3" /></Button>
                                     </div>
@@ -1638,7 +1542,7 @@ const Investments = () => {
                                     <td colSpan={11} className="p-0">
                                       <div className="bg-muted/30 border-b border-border/50 px-6 py-4">
                                         <div className="flex items-center justify-between mb-3">
-                                          <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Purchase History</h4>
+                                          <h4 className="text-xs font-semibold text-muted-foreground">Purchase History</h4>
                                           <Button variant="outline" size="sm" className="h-7 text-xs gap-1" onClick={() => openTxDialog(inv.id)}>
                                             <Plus className="h-3 w-3" /> Add Purchase
                                           </Button>
@@ -1659,7 +1563,7 @@ const Investments = () => {
                                             </thead>
                                             <tbody>
                                               {txList.map((tx) => {
-                                                const txInvestedBase = Number(tx.quantity) * Number(tx.buy_price) * (Number(tx.fx_rate_at_purchase) || 1);
+                                                const txInvestedBase = Number(tx.quantity) * Number(tx.buy_price) * purchaseRate(tx);
                                                 return (
                                                   <tr key={tx.id} className="border-b border-border/20 group/tx hover:bg-muted/40">
                                                     <td className="py-1.5 pr-3 text-muted-foreground">{tx.transaction_date}</td>
@@ -1697,13 +1601,40 @@ const Investments = () => {
         );
       })()}
 
-
       {investments.length === 0 && (
-        <div className="text-center py-16 text-muted-foreground">
-          <TrendingUp className="h-12 w-12 mx-auto mb-4 opacity-30" />
-          <p>No investments yet. Add your first investment to get started.</p>
+        <div className="flex flex-col items-start gap-4 rounded-2xl border border-border bg-card p-5 sm:p-6">
+          <p className="text-lg font-semibold">Nothing added yet. Start with one investment you already have.</p>
+          <Button className="gap-2" onClick={() => setOpen(true)}><Plus className="h-4 w-4" />Add investment</Button>
         </div>
       )}
+
+      <section className="overflow-hidden rounded-2xl border border-border/70 bg-card">
+        <div className="flex items-center justify-between gap-3 px-4 pb-1 pt-5 sm:px-5">
+          <div>
+            <h2 className="text-xl font-bold leading-tight">Add an investment</h2>
+            <p className="text-sm text-muted-foreground">Pick a type and fill in the details yourself. If you have a file from your broker, use Import at the top.</p>
+          </div>
+        </div>
+        <div className="grid gap-x-10 px-4 pb-4 sm:grid-cols-2 sm:px-5">
+          {trackOptions.map(({ title, description, assetClass, action }) => (
+            <button
+              key={title}
+              type="button"
+              onClick={() => openTrackAsset(assetClass, title)}
+              className="flex w-full items-center gap-3 border-b border-border py-3.5 text-left hover:text-primary"
+            >
+              <div className="min-w-0 flex-1">
+                <p className="font-semibold text-foreground">{title}</p>
+                <p className="text-sm text-muted-foreground">{description}</p>
+              </div>
+              <div className="flex shrink-0 items-center gap-2 text-sm font-semibold text-foreground">
+                {action}
+                <CirclePlus className="h-5 w-5 text-primary" />
+              </div>
+            </button>
+          ))}
+        </div>
+      </section>
 
       <AiInsightsSection context="investments" />
 
@@ -1748,7 +1679,7 @@ const Investments = () => {
                 FX rate ({txForm.transaction_date}): <span className="font-medium text-foreground">{Number(txForm.fx_rate_at_purchase).toFixed(4)}</span>
               </p>
             ) : null}
-            <Button type="submit" className="w-full gradient-primary text-primary-foreground">
+            <Button type="submit" className="w-full ">
               {txEditing ? "Update" : "Add"} Transaction
             </Button>
           </form>

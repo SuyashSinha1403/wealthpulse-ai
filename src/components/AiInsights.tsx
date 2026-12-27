@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL, supabase } from "@/integrations/supabase/client";
-import { Brain, Sparkles, TrendingUp, AlertTriangle, CheckCircle2, Loader2 } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import { callServerFunction } from "@/lib/serverFunctions";
+import { AlertTriangle, CheckCircle2, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 
@@ -34,7 +35,7 @@ const ScoreRing = ({ score }: { score: number }) => {
   const radius = 40;
   const circumference = 2 * Math.PI * radius;
   const offset = circumference - (score / 100) * circumference;
-  const color = score >= 70 ? "hsl(var(--primary))" : score >= 40 ? "hsl(45 93% 47%)" : "hsl(var(--destructive))";
+  const color = score >= 70 ? "hsl(var(--primary))" : score >= 40 ? "hsl(var(--warning))" : "hsl(var(--destructive))";
 
   return (
     <div className="relative inline-flex items-center justify-center">
@@ -70,13 +71,9 @@ export const AiInsights = ({ financialData, currency, context = "dashboard" }: A
         throw new Error("Please sign in again to generate insights");
       }
 
-      const response = await fetch(`${SUPABASE_URL}/functions/v1/financial-insights`, {
+      const response = await callServerFunction("financial-insights", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          apikey: SUPABASE_PUBLISHABLE_KEY,
-          Authorization: `Bearer ${accessToken}`,
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ financialData, context, currency }),
       });
 
@@ -100,27 +97,25 @@ export const AiInsights = ({ financialData, currency, context = "dashboard" }: A
 
   return (
     <div className="glass-card rounded-xl p-4 sm:p-6">
-      <div className="flex items-center justify-between mb-4">
-        <h3 className="font-semibold text-foreground flex items-center gap-2">
-          <Brain className="h-4 w-4 text-primary" />
-          AI Financial Insights
-        </h3>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 className="text-xl font-bold leading-tight">Read my numbers</h3>
+          <p className="text-sm text-muted-foreground">Written by AI from your totals. Check it before you act on it.</p>
+        </div>
         <Button size="sm" onClick={generate} disabled={loading} className="gap-2">
-          {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
-          {loading ? "Analyzing..." : result ? "Refresh" : "Generate Insights"}
+          {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+          {loading ? "Reading..." : result ? "Read again" : "Read my numbers"}
         </Button>
       </div>
 
       {!result && !loading && (
-        <p className="text-muted-foreground text-sm text-center py-8">
-          Click "Generate Insights" to get AI-powered analysis of your financial health.
-        </p>
+        <p className="text-sm text-muted-foreground">You'll get a health score, what stands out and what to do next.</p>
       )}
 
       {loading && (
         <div className="flex flex-col items-center justify-center py-10 gap-3">
           <Loader2 className="h-8 w-8 animate-spin text-primary" />
-          <p className="text-sm text-muted-foreground">Analyzing your finances...</p>
+          <p className="text-sm text-muted-foreground">Reading your numbers...</p>
         </div>
       )}
 
@@ -129,20 +124,20 @@ export const AiInsights = ({ financialData, currency, context = "dashboard" }: A
           <div className="flex items-center gap-5">
             <ScoreRing score={result.healthScore} />
             <div className="flex-1 min-w-0">
-              <p className="text-xs text-muted-foreground uppercase tracking-wide mb-1">Financial Health Score</p>
+              <p className="mb-1 text-sm font-semibold">Financial Health Score</p>
               <p className="text-sm text-foreground">{result.summary}</p>
             </div>
           </div>
 
           {result.insights.length > 0 && (
             <div>
-              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-2 flex items-center gap-1.5">
-                <TrendingUp className="h-3.5 w-3.5" /> Key Insights
+              <p className="mb-2 font-display text-lg font-bold">
+                What stands out
               </p>
               <ul className="space-y-2">
                 {result.insights.map((item, i) => (
                   <li key={i} className="flex gap-2 text-sm">
-                    <AlertTriangle className="h-4 w-4 text-yellow-500 shrink-0 mt-0.5" />
+                    <AlertTriangle className="h-4 w-4 text-warning shrink-0 mt-0.5" />
                     <span className="text-foreground">{item}</span>
                   </li>
                 ))}
@@ -152,8 +147,8 @@ export const AiInsights = ({ financialData, currency, context = "dashboard" }: A
 
           {result.recommendations.length > 0 && (
             <div>
-              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-2 flex items-center gap-1.5">
-                <CheckCircle2 className="h-3.5 w-3.5" /> Recommendations
+              <p className="mb-2 font-display text-lg font-bold">
+                What to do next
               </p>
               <ul className="space-y-2">
                 {result.recommendations.map((item, i) => (

@@ -1,5 +1,5 @@
 import { useState, useCallback } from "react";
-import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "@/integrations/supabase/client";
+import { callServerFunction } from "@/lib/serverFunctions";
 
 interface FxData {
   from: string;
@@ -21,10 +21,7 @@ export function useExchangeRates() {
     setLoading(true);
     try {
       const pairsParam = needed.map((p) => `${p.from}-${p.to}`).join(",");
-      const url = `${SUPABASE_URL}/functions/v1/exchange-rate?pairs=${pairsParam}`;
-      const res = await fetch(url, {
-        headers: { apikey: SUPABASE_PUBLISHABLE_KEY },
-      });
+      const res = await callServerFunction(`exchange-rate?pairs=${pairsParam}`);
       const json = await res.json();
       if (json.data) {
         setRates((prev) => ({ ...prev, ...json.data }));

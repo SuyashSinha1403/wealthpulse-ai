@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchCurrentRate, noRateMessage } from "@/lib/serverFunctions";
 import { useAuth } from "@/hooks/useAuth";
 import { useBaseCurrency, SUPPORTED_CURRENCIES } from "@/hooks/useBaseCurrency";
 import { useExchangeRates } from "@/hooks/useExchangeRates";
@@ -11,14 +12,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Plus, Pencil, Trash2, AlertTriangle, TrendingDown, Calculator, BarChart3, Landmark, CreditCard, Upload } from "lucide-react";
+import { Plus, Pencil, Trash2, Landmark, CreditCard, Upload } from "lucide-react";
 import { ImportLiabilitiesDialog } from "@/components/ImportLiabilitiesDialog";
 import { toast } from "sonner";
 import { AiInsightsSection } from "@/components/AiInsightsSection";
 import { LoanPlanner } from "@/components/LoanPlanner";
 import { LoanAnalytics } from "@/components/LoanAnalytics";
 import { DebtHealthMetrics } from "@/components/DebtHealthMetrics";
-import { PrototypeSyncPanel } from "@/components/PrototypeSyncPanel";
 import { getLoanStatus, isRevolvingCredit, REVOLVING_TYPES } from "@/lib/loanCalculations";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
@@ -26,6 +26,8 @@ import { format } from "date-fns";
 import { CalendarIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { Database } from "@/integrations/supabase/types";
+import { saveErrorMessage } from "@/lib/saveError";
+import { afterFailure, PageLoad, type LoadState } from "@/components/PageLoad";
 
 const LOAN_TYPES = ["Home Loan", "Car Loan", "Personal Loan", "Education Loan", "Other"];
 const REVOLVING_CREDIT_TYPES = ["Credit Card", "Overdraft", "Line of Credit"];
@@ -42,6 +44,7 @@ type LiabilityRow = Database["public"]["Tables"]["liabilities"]["Row"];
 type LiabilityInsert = Database["public"]["Tables"]["liabilities"]["Insert"];
 
 const Liabilities = () => {
+  const [loadState, setLoadState] = useState<LoadState>("loading");
   const { user, loading } = useAuth();
   const { baseCurrency } = useBaseCurrency();
   const { fetchRates, getRate } = useExchangeRates();
@@ -68,11 +71,10 @@ const Liabilities = () => {
       error: authError,
     } = await supabase.auth.getUser();
 
-    console.log("Current user:", authUser?.id);
-
     if (authError) {
       console.error("Liabilities auth lookup failed", authError);
       toast.error(authError.message || "Failed to verify current user");
+      setLoadState(afterFailure);
       return;
     }
 
@@ -84,11 +86,10 @@ const Liabilities = () => {
       .eq("user_id", authUser.id)
       .order("created_at");
 
-    console.log("Liabilities query result:", data);
-
     if (error) {
       console.error("Liabilities query failed", error);
       toast.error(error.message || "Failed to load liabilities");
+      setLoadState(afterFailure);
       return;
     }
 
@@ -102,13 +103,14 @@ const Liabilities = () => {
       min_payment_percent: Number(d.min_payment_percent || 5),
     })) as Liability[];
     setItems(liabs);
+    setLoadState("ready");
     const pairs = liabs.filter(l => l.currency !== baseCurrency).map(l => ({ from: l.currency, to: baseCurrency }));
     if (pairs.length > 0) fetchRates(pairs);
   };
 
   useEffect(() => {
     if (loading || !user) return;
-    fetchData();
+    fetchData().catch(() => setLoadState(afterFailure));
   }, [baseCurrency, loading, user]);
 
   const resetForm = () => {
@@ -135,14 +137,15 @@ const Liabilities = () => {
     e.preventDefault();
     if (!user) return;
     const outstanding = Number(form.outstanding_amount);
-    const fxRate = form.currency === baseCurrency ? 1 : getRate(form.currency, baseCurrency);
-    const baseValue = fxRate ? outstanding * fxRate : outstanding;
+    const fxRate = getRate(form.currency, baseCurrency) || (await fetchCurrentRate(form.currency, baseCurrency));
+    if (!fxRate) { toast.error(noRateMessage(form.currency, baseCurrency)); return; }
+    const baseValue = outstanding * fxRate;
 
     const payload: LiabilityInsert = {
       user_id: user.id, liability_type: form.liability_type,
       outstanding_amount: outstanding, monthly_payment: Number(form.monthly_payment),
       interest_rate: Number(form.interest_rate), notes: form.notes || null,
-      currency: form.currency, fx_rate: fxRate || null, base_currency_value: baseValue,
+      currency: form.currency, fx_rate: fxRate, base_currency_value: baseValue,
       original_loan_amount: isRevolving ? 0 : (Number(form.original_loan_amount) || outstanding),
       loan_tenure_months: isRevolving ? null : (form.loan_tenure_months ? Number(form.loan_tenure_months) : null),
       loan_start_date: isRevolving ? null : (form.loan_start_date ? format(form.loan_start_date, "yyyy-MM-dd") : null),
@@ -152,10 +155,10 @@ const Liabilities = () => {
     };
     if (editing) {
       const { error } = await supabase.from("liabilities").update(payload).eq("id", editing.id);
-      if (error) { toast.error(error.message); return; }
+      if (error) { toast.error(saveErrorMessage(error)); return; }
     } else {
       const { error } = await supabase.from("liabilities").insert(payload);
-      if (error) { toast.error(error.message); return; }
+      if (error) { toast.error(saveErrorMessage(error)); return; }
     }
     toast.success(editing ? "Updated" : "Added");
     setOpen(false); resetForm(); fetchData();
@@ -164,7 +167,7 @@ const Liabilities = () => {
   const handleDelete = async () => {
     if (!deleteId) return;
     const { error } = await supabase.from("liabilities").delete().eq("id", deleteId);
-    if (error) { toast.error(error.message); } else { toast.success("Deleted"); }
+    if (error) { toast.error(saveErrorMessage(error)); } else { toast.success("Deleted"); }
     setDeleteId(null);
     fetchData();
   };
@@ -209,20 +212,25 @@ const Liabilities = () => {
     return `${form.currency} ${Number(form.outstanding_amount).toLocaleString()} = ${formatCurrency(Number(form.outstanding_amount) * rate, baseCurrency)} @ ${rate.toFixed(4)}`;
   })() : null;
 
+  if (loadState !== "ready") {
+    return <PageLoad title="Debt Management" state={loadState} onRetry={() => { setLoadState("loading"); fetchData().catch(() => setLoadState(afterFailure)); }} />;
+  }
+
   return (
     <div className="space-y-5 animate-fade-in">
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-2xl font-bold text-foreground">Debt Management</h1>
+          <h1 className="text-3xl font-bold leading-tight">Debt Management</h1>
           <p className="text-muted-foreground text-sm">Track loans, credit cards & repayment analytics</p>
         </div>
         <div className="flex gap-2 shrink-0">
-          <Button variant="outline" size="icon" className="h-9 w-9" onClick={() => setImportOpen(true)}>
+          <Button variant="outline" className="gap-2" onClick={() => setImportOpen(true)}>
             <Upload className="h-4 w-4" />
+            Import
           </Button>
           <Popover>
             <PopoverTrigger asChild>
-              <Button size="sm" className="gradient-primary text-primary-foreground gap-1.5 h-9">
+              <Button className="gap-2">
                 <Plus className="h-4 w-4" />
                 <span className="hidden sm:inline">Add Liability</span>
                 <span className="sm:hidden">Add</span>
@@ -239,18 +247,6 @@ const Liabilities = () => {
           </Popover>
         </div>
       </div>
-
-      <PrototypeSyncPanel
-        title="Sync loans and credit cards"
-        description="For the prototype, this shows how WealthPulse would pull liability data from lenders and credit bureaus to keep debt plans accurate."
-        actions={[
-          { label: "Sync credit cards", detail: "Outstanding, due date, limit" },
-          { label: "Sync home loan", detail: "EMI, tenure, rate changes" },
-          { label: "Sync education loan", detail: "Moratorium and EMI plan" },
-          { label: "Upload loan statement", detail: "PDF/CSV fallback" },
-        ]}
-        footnote="This is read-only and advisory. WealthPulse does not initiate repayments or change loan terms."
-      />
 
       <ImportLiabilitiesDialog
         open={importOpen}
@@ -377,7 +373,7 @@ const Liabilities = () => {
             </div>
             {fxPreview && <p className="text-xs text-muted-foreground bg-muted px-3 py-2 rounded-lg">{fxPreview}</p>}
             <div className="space-y-1"><Label className="text-xs">Notes</Label><Input value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} /></div>
-            <Button type="submit" className="w-full gradient-primary text-primary-foreground">{editing ? "Update" : "Add"}</Button>
+            <Button type="submit" className="w-full ">{editing ? "Update" : "Add"}</Button>
           </form>
         </DialogContent>
       </Dialog>
@@ -385,30 +381,30 @@ const Liabilities = () => {
       {/* Summary Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div className="stat-card">
-          <div className="flex items-center gap-2 mb-1"><TrendingDown className="h-4 w-4 text-destructive" /><p className="text-xs text-muted-foreground">Total Debt</p></div>
-          <p className="text-lg font-bold text-destructive">{formatCurrency(total, baseCurrency)}</p>
+          <p className="text-sm text-muted-foreground">Total Debt</p>
+          <p className="font-display text-2xl font-bold leading-tight text-destructive">{formatCurrency(total, baseCurrency)}</p>
         </div>
         <div className="stat-card">
-          <div className="flex items-center gap-2 mb-1"><Landmark className="h-4 w-4 text-muted-foreground" /><p className="text-xs text-muted-foreground">Monthly Payments</p></div>
-          <p className="text-lg font-bold text-foreground">{formatCurrency(totalMonthly, baseCurrency)}</p>
+          <p className="text-sm text-muted-foreground">Monthly Payments</p>
+          <p className="font-display text-2xl font-bold leading-tight text-foreground">{formatCurrency(totalMonthly, baseCurrency)}</p>
         </div>
         <div className="stat-card">
-          <div className="flex items-center gap-2 mb-1"><BarChart3 className="h-4 w-4 text-muted-foreground" /><p className="text-xs text-muted-foreground">Active Debts</p></div>
-          <p className="text-lg font-bold text-foreground">{items.length}</p>
+          <p className="text-sm text-muted-foreground">Active Debts</p>
+          <p className="font-display text-2xl font-bold leading-tight text-foreground">{items.length}</p>
         </div>
         <div className="stat-card">
-          <div className="flex items-center gap-2 mb-1"><AlertTriangle className="h-4 w-4 text-destructive" /><p className="text-xs text-muted-foreground">High Interest</p></div>
-          <p className="text-lg font-bold text-destructive">{highInterestCount}</p>
+          <p className="text-sm text-muted-foreground">High Interest</p>
+          <p className="font-display text-2xl font-bold leading-tight text-destructive">{highInterestCount}</p>
         </div>
       </div>
 
       {/* Main Tabs */}
       <Tabs defaultValue="loans" className="w-full">
         <TabsList className="grid w-full grid-cols-4">
-          <TabsTrigger value="loans" className="text-xs">Loans</TabsTrigger>
-          <TabsTrigger value="analytics" className="text-xs">Analytics</TabsTrigger>
-          <TabsTrigger value="planner" className="text-xs">Planner</TabsTrigger>
-          <TabsTrigger value="health" className="text-xs">Health</TabsTrigger>
+          <TabsTrigger value="loans">Loans</TabsTrigger>
+          <TabsTrigger value="analytics">Analytics</TabsTrigger>
+          <TabsTrigger value="planner">Planner</TabsTrigger>
+          <TabsTrigger value="health">Health</TabsTrigger>
         </TabsList>
 
         {/* TAB: Loans */}
@@ -418,31 +414,28 @@ const Liabilities = () => {
             return (
               <div key={l.id} className="glass-card rounded-xl p-4 flex items-center justify-between group">
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className={cn("h-9 w-9 rounded-lg flex items-center justify-center shrink-0", revolving ? "bg-chart-2/10" : "bg-destructive/10")}>
-                    {revolving ? <CreditCard className="h-4 w-4 text-chart-2" /> : <AlertTriangle className="h-4 w-4 text-destructive" />}
-                  </div>
                   <div className="min-w-0">
-                    <p className="font-semibold text-foreground text-sm truncate">
+                    <p className="truncate text-lg font-semibold">
                       {l.lender_name || l.liability_type}
                     </p>
-                    <p className="text-[11px] text-muted-foreground truncate">
+                    <p className="truncate text-sm text-muted-foreground">
                       {l.liability_type} · {l.interest_rate}% · {formatCurrency(Number(l.monthly_payment), l.currency)}/mo
                     </p>
                   </div>
                 </div>
                 <div className="flex items-center gap-3">
                   <div className="text-right">
-                    <span className="font-bold text-foreground text-sm">{formatCurrency(Number(l.outstanding_amount), l.currency)}</span>
+                    <span className="font-display text-xl font-bold">{formatCurrency(Number(l.outstanding_amount), l.currency)}</span>
                     {l.currency !== baseCurrency && (
-                      <p className="text-[10px] text-muted-foreground">≈ {formatCurrency(getBaseValue(l), baseCurrency)}</p>
+                      <p className="text-xs text-muted-foreground">≈ {formatCurrency(getBaseValue(l), baseCurrency)}</p>
                     )}
                     {revolving && l.credit_limit > 0 && (
-                      <p className="text-[10px] text-muted-foreground">
+                      <p className="text-xs text-muted-foreground">
                         Limit: {formatCurrency(l.credit_limit, l.currency)}
                       </p>
                     )}
                   </div>
-                  <div className="flex gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                  <div className="flex gap-0.5">
                     <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => handleEdit(l)}><Pencil className="h-3 w-3" /></Button>
                     <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => setDeleteId(l.id)}><Trash2 className="h-3 w-3" /></Button>
                   </div>
@@ -451,9 +444,12 @@ const Liabilities = () => {
             );
           })}
           {items.length === 0 && (
-            <div className="text-center py-12 text-muted-foreground">
-              <AlertTriangle className="h-10 w-10 mx-auto mb-3 opacity-30" />
-              <p className="text-sm">No debts tracked yet. Add a loan or credit card to get started.</p>
+            <div className="flex flex-col items-start gap-4 rounded-2xl border border-border bg-card p-5 sm:p-6">
+              <p className="text-lg font-semibold">No loans or cards added. If you have one, add it here.</p>
+              <div className="flex flex-wrap gap-2">
+                <Button onClick={() => openAddDialog("loan")}>Add a loan</Button>
+                <Button variant="outline" onClick={() => openAddDialog("credit_card")}>Add a credit card</Button>
+              </div>
             </div>
           )}
         </TabsContent>

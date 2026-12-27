@@ -1,8 +1,4 @@
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers":
-    "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
-};
+import { corsHeaders, refuseUnlessSignedIn } from "../_shared/requireUser.ts";
 
 const ALLOWED_SECTORS = new Set([
   "Technology",
@@ -20,6 +16,32 @@ const ALLOWED_SECTORS = new Set([
 
 const cache = new Map<string, { price: number; previousClose: number; currency: string; name: string; sector: string; industry: string; country: string; ts: number }>();
 const CACHE_TTL = 5 * 60 * 1000;
+const MAX_TICKERS = 60;
+const TICKER = /^[A-Za-z0-9.^=&-]{1,24}$/;
+
+type CompanyRow = { ticker: string; company_name: string; sector: string; industry: string; country: string; currency: string };
+
+/** Keeps names and sectors, so the next visit reads them from the database and not from Yahoo or Groq. */
+async function saveCompanies(rows: CompanyRow[]) {
+  const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (!key || rows.length === 0) return;
+  try {
+    const res = await fetch(`${Deno.env.get("SUPABASE_URL")}/rest/v1/stocks_metadata?on_conflict=ticker`, {
+      method: "POST",
+      headers: {
+        apikey: key,
+        Authorization: `Bearer ${key}`,
+        "Content-Type": "application/json",
+        Prefer: "resolution=merge-duplicates,return=minimal",
+      },
+      body: JSON.stringify(rows.map((row) => ({ ...row, updated_at: new Date().toISOString() }))),
+    });
+    if (!res.ok) console.error("Saving company names failed:", res.status);
+    await res.body?.cancel();
+  } catch (e) {
+    console.error("Saving company names failed:", (e as Error).message);
+  }
+}
 
 function normalizeSector(sector: string): string {
   const raw = (sector || "").trim();
@@ -218,6 +240,9 @@ Deno.serve(async (req) => {
     return new Response(null, { headers: corsHeaders });
   }
 
+  const refusal = await refuseUnlessSignedIn(req);
+  if (refusal) return refusal;
+
   try {
     const url = new URL(req.url);
     const tickers = url.searchParams.get("tickers");
@@ -233,6 +258,13 @@ Deno.serve(async (req) => {
       : single
         ? [single.trim()]
         : [];
+
+    if (tickerList.length > MAX_TICKERS || tickerList.some((t) => !TICKER.test(t))) {
+      return new Response(
+        JSON.stringify({ error: `Ask for up to ${MAX_TICKERS} valid tickers at a time` }),
+        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
 
     if (tickerList.length === 0) {
       return new Response(
@@ -257,12 +289,13 @@ Deno.serve(async (req) => {
     }
 
     // Standard price + optional metadata mode
+    const companies: CompanyRow[] = [];
     const results: Record<string, { price: number; previousClose: number; currency: string; name: string; sector?: string; industry?: string; country?: string; timestamp: string; error?: string }> = {};
 
     await Promise.all(
       tickerList.map(async (ticker) => {
         const cached = cache.get(ticker);
-        if (cached && Date.now() - cached.ts < CACHE_TTL) {
+        if (cached && Date.now() - cached.ts < CACHE_TTL && (!withMetadata || cached.sector)) {
           results[ticker] = {
             price: cached.price,
             previousClose: cached.previousClose,
@@ -285,6 +318,7 @@ Deno.serve(async (req) => {
             if (sector === "Unclassified") {
               sector = await classifySectorWithGroq(name || ticker);
             }
+            companies.push({ ticker, company_name: name || ticker, sector, industry, country, currency });
           }
           cache.set(ticker, { price, previousClose, currency, name, sector, industry, country, ts: Date.now() });
           results[ticker] = {
@@ -307,6 +341,8 @@ Deno.serve(async (req) => {
         }
       })
     );
+
+    await saveCompanies(companies);
 
     return new Response(JSON.stringify({ data: results }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },

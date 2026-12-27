@@ -1,9 +1,12 @@
 import { useEffect, useState, useMemo, useCallback } from "react";
-import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL, supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useBaseCurrency, SUPPORTED_CURRENCIES } from "@/hooks/useBaseCurrency";
 import { useExchangeRates } from "@/hooks/useExchangeRates";
 import { formatCurrency } from "@/lib/formatCurrency";
+import { fetchAllRows } from "@/lib/fetchAllRows";
+import { incomeByMonth } from "@/lib/income";
+import { fetchCurrentRate, noRateMessage } from "@/lib/serverFunctions";
 import { StatCard } from "@/components/StatCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -22,6 +25,8 @@ import { CashFlowFilters, type RangeOption, type MetricMode, getDateRange } from
 import { AiInsightsSection } from "@/components/AiInsightsSection";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { saveErrorMessage } from "@/lib/saveError";
+import { afterFailure, PageLoad, type LoadState } from "@/components/PageLoad";
 
 const INCOME_SOURCES = ["Salary", "Freelance", "Business", "Dividends", "Interest", "Other"];
 const FREQUENCIES = ["Monthly", "Quarterly", "Yearly", "One-time"];
@@ -45,16 +50,8 @@ interface ExpenseSummary {
   category: string;
 }
 
-function toMonthlyEquivalent(amount: number, frequency: string): number {
-  switch (frequency) {
-    case "Quarterly": return amount / 3;
-    case "Yearly": return amount / 12;
-    case "One-time": return 0;
-    default: return amount;
-  }
-}
-
 const CashFlow = () => {
+  const [loadState, setLoadState] = useState<LoadState>("loading");
   const { user, loading } = useAuth();
   const { baseCurrency } = useBaseCurrency();
   const { fetchRates, getRate } = useExchangeRates();
@@ -92,58 +89,51 @@ const CashFlow = () => {
       error: authError,
     } = await supabase.auth.getUser();
 
-    console.log("Current user:", authUser?.id);
-    console.log("AUTH USER UUID:", authUser?.id);
-
     if (authError) {
       console.error("Cash flow auth lookup failed", authError);
       toast.error(authError.message || "Failed to verify current user");
+      setLoadState(afterFailure);
       return;
     }
 
     if (!authUser) return;
 
     const [incRes, expRes] = await Promise.all([
-      (async () => {
-        console.log("Querying income_entries for:", authUser?.id);
-        const result = await supabase
+      fetchAllRows((from, to) =>
+        supabase
           .from("income_entries")
           .select("*")
           .eq("user_id", authUser.id)
-          .order("date_received", { ascending: false });
-        console.log("Income entry rows:", result.data?.length ?? 0, result.error ?? null);
-        return result;
-      })(),
-      (async () => {
-        console.log("Querying expenses for:", authUser?.id);
-        const result = await supabase
+          .order("date_received", { ascending: false })
+          .order("id")
+          .range(from, to)
+      ),
+      fetchAllRows((from, to) =>
+        supabase
           .from("expenses")
           .select("amount, base_currency_value, date, category")
-          .eq("user_id", authUser.id);
-        console.log("Expense rows:", result.data?.length ?? 0, result.error ?? null);
-        return result;
-      })(),
+          .eq("user_id", authUser.id)
+          .order("id")
+          .range(from, to)
+      ),
     ]);
-
-    console.log("Cash flow query result:", {
-      incomeEntries: incRes.data,
-      expenses: expRes.data,
-    });
 
     const anyError = incRes.error || expRes.error;
     if (anyError) {
       console.error("Cash flow query failed", anyError);
       toast.error(anyError.message || "Failed to load cash flow data");
+      setLoadState(afterFailure);
       return;
     }
 
     setIncomeEntries((incRes.data as IncomeEntry[]) || []);
     setExpenses((expRes.data as ExpenseSummary[]) || []);
+    setLoadState("ready");
   }, [loading]);
 
   useEffect(() => {
     if (loading || !user) return;
-    fetchData();
+    fetchData().catch(() => setLoadState(afterFailure));
   }, [fetchData, loading, user]);
 
   const resetForm = () => {
@@ -156,17 +146,8 @@ const CashFlow = () => {
     if (!user) return;
 
     const amount = Number(form.amount);
-    let fxRate = 1;
-    if (form.currency !== baseCurrency) {
-      try {
-        const url = `${SUPABASE_URL}/functions/v1/exchange-rate?pairs=${form.currency}-${baseCurrency}`;
-        const res = await fetch(url, { headers: { apikey: SUPABASE_PUBLISHABLE_KEY } });
-        const json = await res.json();
-        fxRate = json.data?.[`${form.currency}-${baseCurrency}`]?.rate || getRate(form.currency, baseCurrency) || 1;
-      } catch {
-        fxRate = getRate(form.currency, baseCurrency) || 1;
-      }
-    }
+    const fxRate = (await fetchCurrentRate(form.currency, baseCurrency)) || getRate(form.currency, baseCurrency);
+    if (!fxRate) { toast.error(noRateMessage(form.currency, baseCurrency)); return; }
     const baseValue = amount * fxRate;
 
     const payload = {
@@ -183,11 +164,11 @@ const CashFlow = () => {
 
     if (editing) {
       const { error } = await supabase.from("income_entries").update(payload).eq("id", editing.id);
-      if (error) { toast.error(error.message); return; }
+      if (error) { toast.error(saveErrorMessage(error)); return; }
       toast.success("Income updated");
     } else {
       const { error } = await supabase.from("income_entries").insert(payload);
-      if (error) { toast.error(error.message); return; }
+      if (error) { toast.error(saveErrorMessage(error)); return; }
       toast.success("Income added");
     }
 
@@ -199,7 +180,7 @@ const CashFlow = () => {
   const handleDelete = async () => {
     if (!deleteId) return;
     const { error } = await supabase.from("income_entries").delete().eq("id", deleteId);
-    if (error) { toast.error(error.message); } else { toast.success("Deleted"); }
+    if (error) { toast.error(saveErrorMessage(error)); } else { toast.success("Deleted"); }
     setDeleteId(null);
     fetchData();
   };
@@ -228,12 +209,13 @@ const CashFlow = () => {
     [range, customStart, customEnd]
   );
 
-  const filteredIncome = useMemo(() => {
-    return incomeEntries.filter(e => {
-      const d = new Date(e.date_received);
-      return d >= rangeStart && d <= rangeEnd;
-    });
-  }, [incomeEntries, rangeStart, rangeEnd]);
+  // Income laid out month by month, so a salary entered once counts every month it's paid
+  const incomeMonths = useMemo(() => incomeByMonth(incomeEntries), [incomeEntries]);
+
+  const filteredIncome = useMemo(
+    () => incomeMonths.filter(({ date }) => date >= rangeStart && date <= rangeEnd),
+    [incomeMonths, rangeStart, rangeEnd]
+  );
 
   const filteredExpenses = useMemo(() => {
     return expenses.filter(e => {
@@ -243,7 +225,7 @@ const CashFlow = () => {
   }, [expenses, rangeStart, rangeEnd]);
 
   const totalIncome = useMemo(() => {
-    return filteredIncome.reduce((s, e) => s + toMonthlyEquivalent(Number(e.base_currency_value), e.frequency), 0);
+    return filteredIncome.reduce((s, i) => s + i.amount, 0);
   }, [filteredIncome]);
 
   const totalExpenses = useMemo(() => {
@@ -274,12 +256,9 @@ const CashFlow = () => {
     }
 
     return months.map(m => {
-      const inc = incomeEntries
-        .filter(e => {
-          const d = new Date(e.date_received);
-          return d.getMonth() === m.month && d.getFullYear() === m.year;
-        })
-        .reduce((s, e) => s + toMonthlyEquivalent(Number(e.base_currency_value), e.frequency), 0);
+      const inc = incomeMonths
+        .filter(({ date }) => date.getMonth() === m.month && date.getFullYear() === m.year)
+        .reduce((s, i) => s + i.amount, 0);
 
       const exp = expenses
         .filter(e => {
@@ -290,14 +269,13 @@ const CashFlow = () => {
 
       return { name: m.label, Income: Math.round(inc), Expenses: Math.round(exp), Savings: Math.round(inc - exp) };
     });
-  }, [incomeEntries, expenses, rangeStart, monthCount]);
+  }, [incomeMonths, expenses, rangeStart, monthCount]);
 
   // Income sources aggregation (from filtered data)
   const incomeSources = useMemo(() => {
     const map: Record<string, number> = {};
-    filteredIncome.forEach(e => {
-      const monthly = toMonthlyEquivalent(Number(e.base_currency_value), e.frequency);
-      map[e.source_name] = (map[e.source_name] || 0) + monthly;
+    filteredIncome.forEach(({ entry, amount }) => {
+      map[entry.source_name] = (map[entry.source_name] || 0) + amount;
     });
     return Object.entries(map).map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value);
   }, [filteredIncome]);
@@ -310,12 +288,16 @@ const CashFlow = () => {
 
   const chartHeight = isMobile ? 220 : 280;
 
+  if (loadState !== "ready") {
+    return <PageLoad title="Cash Flow" state={loadState} onRetry={() => { setLoadState("loading"); fetchData().catch(() => setLoadState(afterFailure)); }} />;
+  }
+
   return (
     <div className="space-y-5 sm:space-y-6 animate-fade-in max-w-7xl mx-auto">
       {/* Header */}
       <div className="flex items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-bold text-foreground">Cash Flow</h1>
+          <h1 className="text-3xl font-bold leading-tight">Cash Flow</h1>
           <p className="text-muted-foreground text-xs sm:text-sm mt-0.5">Track income, expenses & savings</p>
         </div>
         <div className="flex gap-2">
@@ -325,7 +307,7 @@ const CashFlow = () => {
           </Button>
           <Dialog open={open} onOpenChange={(v) => { setOpen(v); if (!v) resetForm(); }}>
             <DialogTrigger asChild>
-              <Button size={isMobile ? "sm" : "default"} className="gradient-primary text-primary-foreground gap-1.5">
+              <Button size={isMobile ? "sm" : "default"} className="gap-1.5">
                 <Plus className="h-3.5 w-3.5" />
                 {!isMobile && "Add Income"}
               </Button>
@@ -371,7 +353,7 @@ const CashFlow = () => {
                 <Label>Notes</Label>
                 <Input value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} placeholder="Optional" />
               </div>
-              <Button type="submit" className="w-full gradient-primary text-primary-foreground">{editing ? "Update" : "Add"} Income</Button>
+              <Button type="submit" className="w-full ">{editing ? "Update" : "Add"} Income</Button>
             </form>
           </DialogContent>
         </Dialog>
@@ -419,21 +401,21 @@ const CashFlow = () => {
         <TabsContent value="overview" className="space-y-5 mt-5">
           {/* Cash Flow Chart */}
           <div className="glass-card rounded-xl p-4 sm:p-6">
-            <h3 className="font-semibold text-foreground text-sm sm:text-base mb-4">Income vs Expenses</h3>
+            <h3 className="text-xl font-bold leading-tight mb-4">Income vs Expenses</h3>
             {chartData.some(d => d.Income > 0 || d.Expenses > 0) ? (
               <ResponsiveContainer width="100%" height={chartHeight}>
-                <BarChart data={chartData} margin={{ left: isMobile ? -15 : 0, right: 4, top: 4, bottom: 0 }} barGap={isMobile ? 2 : 4}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+                <BarChart data={chartData} margin={{ left: isMobile ? -4 : 0, right: 4, top: 4, bottom: 0 }} barGap={isMobile ? 2 : 4}>
+                  <CartesianGrid vertical={false} stroke="hsl(var(--border))" />
                   <XAxis dataKey="name" tick={{ fontSize: isMobile ? 9 : 12, fill: "hsl(var(--muted-foreground))" }} />
-                  <YAxis tick={{ fontSize: isMobile ? 9 : 12, fill: "hsl(var(--muted-foreground))" }} tickFormatter={v => v >= 1000 ? `${(v / 1000).toFixed(0)}k` : v} width={isMobile ? 35 : 60} />
+                  <YAxis tick={{ fontSize: isMobile ? 9 : 12, fill: "hsl(var(--muted-foreground))" }} tickFormatter={v => Math.abs(v) >= 1000 ? `${(v / 1000).toFixed(0)}k` : v} width={isMobile ? 35 : 60} />
                   <Tooltip
                     contentStyle={{ background: "hsl(var(--card))", border: "1px solid hsl(var(--border))", borderRadius: 8, color: "hsl(var(--foreground))", fontSize: isMobile ? 11 : 12 }}
                     formatter={(value: number, name: string) => [formatCurrency(value, baseCurrency), name]}
                   />
                   <Legend wrapperStyle={{ fontSize: isMobile ? 10 : 12, paddingTop: 8 }} />
                   <Bar dataKey="Income" fill="hsl(var(--chart-1))" radius={[4, 4, 0, 0]} barSize={isMobile ? 16 : 28} />
-                  <Bar dataKey="Expenses" fill="hsl(var(--chart-3))" radius={[4, 4, 0, 0]} barSize={isMobile ? 16 : 28} />
-                  <Bar dataKey="Savings" fill="hsl(var(--chart-2))" radius={[4, 4, 0, 0]} barSize={isMobile ? 16 : 28} />
+                  <Bar dataKey="Expenses" fill="hsl(var(--chart-2))" radius={[4, 4, 0, 0]} barSize={isMobile ? 16 : 28} />
+                  <Bar dataKey="Savings" fill="hsl(var(--chart-3))" radius={[4, 4, 0, 0]} barSize={isMobile ? 16 : 28} />
                 </BarChart>
               </ResponsiveContainer>
             ) : (
@@ -445,14 +427,14 @@ const CashFlow = () => {
           </div>
 
           {/* Analytics */}
-          <CashFlowAnalytics expenses={expenses as any} incomeEntries={incomeEntries as any} baseCurrency={baseCurrency} />
+          <CashFlowAnalytics expenses={expenses as any} incomeMonths={incomeMonths} baseCurrency={baseCurrency} />
         </TabsContent>
 
         {/* Income Tab */}
         <TabsContent value="income" className="space-y-5 mt-5">
           {/* Income Sources */}
           <div className="glass-card rounded-xl p-4 sm:p-6">
-            <h3 className="font-semibold text-foreground text-sm sm:text-base mb-4">Income Sources</h3>
+            <h3 className="text-xl font-bold leading-tight mb-4">Income Sources</h3>
             {incomeSources.length > 0 ? (
               <div className="space-y-2">
                 {incomeSources.map((s, i) => {
@@ -492,7 +474,7 @@ const CashFlow = () => {
               <div className="glass-card rounded-xl p-4 sm:p-6">
                 <CollapsibleTrigger asChild>
                   <Button variant="ghost" className="w-full flex items-center justify-between p-0 h-auto hover:bg-transparent mb-3">
-                    <h3 className="font-semibold text-foreground text-sm sm:text-base">All Income ({incomeEntries.length})</h3>
+                    <h3 className="text-xl font-bold leading-tight">All Income ({incomeEntries.length})</h3>
                     <ChevronDown className={`h-4 w-4 text-muted-foreground transition-transform duration-200 ${incomeListOpen ? 'rotate-180' : ''}`} />
                   </Button>
                 </CollapsibleTrigger>
@@ -504,7 +486,7 @@ const CashFlow = () => {
                           <ArrowDownUp className="h-3.5 w-3.5 text-accent-foreground" />
                         </div>
                         <div className="min-w-0">
-                          <p className="font-medium text-foreground text-sm truncate">{entry.source_name}{entry.notes ? ` — ${entry.notes}` : ""}</p>
+                          <p className="font-medium text-foreground text-sm truncate">{entry.source_name}{entry.notes ? `: ${entry.notes}` : ""}</p>
                           <p className="text-xs text-muted-foreground">{entry.date_received} · {entry.frequency}</p>
                         </div>
                       </div>

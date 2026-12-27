@@ -188,6 +188,6 @@ export function getCreditUtilization(balance: number, creditLimit: number): numb
 
 export function getCreditUtilizationLabel(utilization: number): { label: string; color: string; bg: string } {
   if (utilization < 30) return { label: "Healthy", color: "text-primary", bg: "bg-primary/10" };
-  if (utilization < 50) return { label: "Moderate", color: "text-yellow-500", bg: "bg-yellow-500/10" };
+  if (utilization < 50) return { label: "Moderate", color: "text-warning", bg: "bg-warning/10" };
   return { label: "Risky", color: "text-destructive", bg: "bg-destructive/10" };
 }
