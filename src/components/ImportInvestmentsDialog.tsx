@@ -29,6 +29,7 @@ import {
   getSampleCsvForAssetType,
   parseInvestmentFile,
 } from "@/lib/investment-import";
+import { importFailReason } from "@/lib/saveError";
 
 interface ImportInvestmentsDialogProps {
   open: boolean;
@@ -126,6 +127,7 @@ export function ImportInvestmentsDialog({
   const [importProgress, setImportProgress] = useState(0);
   const [importTotal, setImportTotal] = useState(0);
   const [importResults, setImportResults] = useState({ success: 0, skipped: 0, failed: 0 });
+  const [failReason, setFailReason] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
 
   const definition = useMemo(() => getAssetTypeDefinition(assetType), [assetType]);
@@ -320,6 +322,7 @@ export function ImportInvestmentsDialog({
 
     let success = 0;
     let failed = 0;
+    let reason = "";
     const skipped = duplicateAction === "skip" ? duplicateRows.length : 0;
 
     for (let index = 0; index < rowsToImport.length; index += 1) {
@@ -387,10 +390,12 @@ export function ImportInvestmentsDialog({
         success += 1;
       } catch (error) {
         console.error(`Import failed for row ${row.rowNumber}`, error);
+        reason ||= importFailReason(error);
         failed += 1;
       }
     }
 
+    setFailReason(reason);
     setImportResults({ success, skipped, failed });
     setStep("done");
     if (success > 0) onImportComplete();
@@ -697,6 +702,7 @@ export function ImportInvestmentsDialog({
                 <p className="text-sm text-muted-foreground">
                   {importResults.success} imported, {importResults.skipped} skipped, {importResults.failed} failed
                 </p>
+                {failReason && <p className="mt-1 text-sm text-destructive">{failReason}</p>}
               </div>
             </div>
             <div className="flex justify-end">

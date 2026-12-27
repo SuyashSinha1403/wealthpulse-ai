@@ -25,6 +25,7 @@ import { CashFlowFilters, type RangeOption, type MetricMode, getDateRange } from
 import { AiInsightsSection } from "@/components/AiInsightsSection";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { saveErrorMessage } from "@/lib/saveError";
 
 const INCOME_SOURCES = ["Salary", "Freelance", "Business", "Dividends", "Interest", "Other"];
 const FREQUENCIES = ["Monthly", "Quarterly", "Yearly", "One-time"];
@@ -158,11 +159,11 @@ const CashFlow = () => {
 
     if (editing) {
       const { error } = await supabase.from("income_entries").update(payload).eq("id", editing.id);
-      if (error) { toast.error(error.message); return; }
+      if (error) { toast.error(saveErrorMessage(error)); return; }
       toast.success("Income updated");
     } else {
       const { error } = await supabase.from("income_entries").insert(payload);
-      if (error) { toast.error(error.message); return; }
+      if (error) { toast.error(saveErrorMessage(error)); return; }
       toast.success("Income added");
     }
 
@@ -174,7 +175,7 @@ const CashFlow = () => {
   const handleDelete = async () => {
     if (!deleteId) return;
     const { error } = await supabase.from("income_entries").delete().eq("id", deleteId);
-    if (error) { toast.error(error.message); } else { toast.success("Deleted"); }
+    if (error) { toast.error(saveErrorMessage(error)); } else { toast.success("Deleted"); }
     setDeleteId(null);
     fetchData();
   };

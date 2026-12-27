@@ -15,6 +15,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { CirclePlus, Pencil, Plus, Trash2, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import { AiInsightsSection } from "@/components/AiInsightsSection";
+import { saveErrorMessage } from "@/lib/saveError";
 
 interface BankAccount {
   id: string; bank_name: string; account_type: string; balance: number; notes: string | null;
@@ -91,11 +92,11 @@ const BankAccounts = () => {
     };
     if (editing) {
       const { error } = await supabase.from("bank_accounts").update(payload).eq("id", editing.id);
-      if (error) { toast.error(error.message); return; }
+      if (error) { toast.error(saveErrorMessage(error)); return; }
       toast.success("Updated");
     } else {
       const { error } = await supabase.from("bank_accounts").insert(payload);
-      if (error) { toast.error(error.message); return; }
+      if (error) { toast.error(saveErrorMessage(error)); return; }
       toast.success("Account added");
     }
     setOpen(false); resetForm(); fetchAccounts();
@@ -104,7 +105,7 @@ const BankAccounts = () => {
   const handleDelete = async () => {
     if (!deleteId) return;
     const { error } = await supabase.from("bank_accounts").delete().eq("id", deleteId);
-    if (error) { toast.error(error.message); } else { toast.success("Deleted"); }
+    if (error) { toast.error(saveErrorMessage(error)); } else { toast.success("Deleted"); }
     setDeleteId(null);
     fetchAccounts();
   };

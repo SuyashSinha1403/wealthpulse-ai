@@ -16,6 +16,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Plus, Pencil, Trash2, Receipt, ChevronDown } from "lucide-react";
 import { toast } from "sonner";
+import { saveErrorMessage } from "@/lib/saveError";
 
 const SHORT_CATEGORIES = ["Food", "Transport", "Shopping", "Entertainment", "Groceries", "Personal", "Other"];
 const LONG_CATEGORIES = ["Rent", "EMI", "Credit Card", "Insurance", "Travel", "Education", "Medical", "Other"];
@@ -106,7 +107,7 @@ export function ExpensesSection({ onExpenseChange }: ExpensesSectionProps) {
         p_bank_account_id: bankId,
       });
 
-      if (error) { toast.error(error.message); return; }
+      if (error) { toast.error(saveErrorMessage(error)); return; }
       const result = data as any;
       if (result && !result.success) {
         toast.error(result.error || "Failed to create expense");
@@ -123,11 +124,11 @@ export function ExpensesSection({ onExpenseChange }: ExpensesSectionProps) {
 
       if (editing) {
         const { error } = await supabase.from("expenses").update(payload).eq("id", editing.id);
-        if (error) { toast.error(error.message); return; }
+        if (error) { toast.error(saveErrorMessage(error)); return; }
         toast.success("Expense updated");
       } else {
         const { error } = await supabase.from("expenses").insert(payload);
-        if (error) { toast.error(error.message); return; }
+        if (error) { toast.error(saveErrorMessage(error)); return; }
         toast.success("Expense added");
       }
     }
@@ -142,7 +143,7 @@ export function ExpensesSection({ onExpenseChange }: ExpensesSectionProps) {
   const handleDelete = async () => {
     if (!deleteId) return;
     const { error } = await supabase.from("expenses").delete().eq("id", deleteId);
-    if (error) { toast.error(error.message); } else { toast.success("Deleted"); }
+    if (error) { toast.error(saveErrorMessage(error)); } else { toast.success("Deleted"); }
     setDeleteId(null);
     fetchExpenses();
     fetchBankAccounts();

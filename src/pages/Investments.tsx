@@ -22,6 +22,7 @@ import { toast } from "sonner";
 import { ImportInvestmentsDialog } from "@/components/ImportInvestmentsDialog";
 import { PortfolioAnalytics } from "@/components/PortfolioAnalytics";
 import { AiInsightsSection } from "@/components/AiInsightsSection";
+import { saveErrorMessage } from "@/lib/saveError";
 
 const MUTUAL_FUND_CLASSES = ["Mutual Funds", "Global Funds"];
 const API_CONNECTED_ASSET_CLASSES = ["US Stocks", "Indian Stocks", "Crypto", "Commodities", ...MUTUAL_FUND_CLASSES];
@@ -535,7 +536,7 @@ const Investments = () => {
         transaction_type: "buy",
       } as any);
       
-      if (error) { toast.error(error.message); return; }
+      if (error) { toast.error(saveErrorMessage(error)); return; }
       toast.success(`Added purchase lot for ${form.ticker_symbol}`);
       setOpen(false);
       resetForm();
@@ -576,13 +577,12 @@ const Investments = () => {
 
     if (editing) {
       const { error } = await supabase.from("investments").update(payload as any).eq("id", editing.id);
-      if (error) { toast.error(error.message); return; }
+      if (error) { toast.error(saveErrorMessage(error)); return; }
       
       // If editing an API asset, also update/replace the synthetic transaction
       if (apiConnected && editing.api_connected) {
-        // Delete old transactions for this investment and create fresh one
-        await supabase.from("investment_transactions").delete().eq("investment_id", editing.id);
-        await supabase.from("investment_transactions").insert({
+        // Save the new purchase record first, then remove the ones it replaces, so none is lost if a save fails
+        const { data: freshLot, error: lotError } = await supabase.from("investment_transactions").insert({
           user_id: user.id,
           investment_id: editing.id,
           ticker_symbol: normalizedTicker,
@@ -594,17 +594,19 @@ const Investments = () => {
           fx_rate_at_purchase: fxRate || null,
           transaction_date: txDate,
           transaction_type: "buy",
-        } as any);
+        } as any).select("id").single();
+        if (lotError || !freshLot) { toast.error("The purchase record couldn't be updated. Save the investment again."); fetchInvestments(); return; }
+        await supabase.from("investment_transactions").delete().eq("investment_id", editing.id).neq("id", freshLot.id);
       }
       toast.success("Investment updated");
     } else {
       const { data: inserted, error } = await supabase.from("investments").insert(payload as any).select().single();
-      if (error) { toast.error(error.message); return; }
+      if (error) { toast.error(saveErrorMessage(error)); return; }
       
       // Create initial transaction for API-connected assets
       if (apiConnected && inserted) {
         const insertedId = (inserted as any).id;
-        await supabase.from("investment_transactions").insert({
+        const { error: lotError } = await supabase.from("investment_transactions").insert({
           user_id: user.id,
           investment_id: insertedId,
           ticker_symbol: normalizedTicker,
@@ -617,6 +619,7 @@ const Investments = () => {
           transaction_date: txDate,
           transaction_type: "buy",
         } as any);
+        if (lotError) toast.error("The investment was added, but not its purchase record. Open it and add the purchase.");
 
         // Fetch asset name from price API and persist it
         try {
@@ -648,7 +651,7 @@ const Investments = () => {
   const confirmDelete = async () => {
     if (!deleteId) return;
     const { error } = await supabase.from("investments").delete().eq("id", deleteId);
-    if (error) toast.error(error.message);
+    if (error) toast.error(saveErrorMessage(error));
     else { toast.success("Deleted"); fetchInvestments(); }
     setDeleteId(null);
   };
@@ -716,11 +719,11 @@ const Investments = () => {
 
     if (txEditing) {
       const { error } = await supabase.from("investment_transactions").update(payload as any).eq("id", txEditing.id);
-      if (error) { toast.error(error.message); return; }
+      if (error) { toast.error(saveErrorMessage(error)); return; }
       toast.success("Transaction updated");
     } else {
       const { error } = await supabase.from("investment_transactions").insert(payload as any);
-      if (error) { toast.error(error.message); return; }
+      if (error) { toast.error(saveErrorMessage(error)); return; }
       toast.success("Purchase lot added");
     }
     setTxDialogOpen(false);
@@ -731,7 +734,7 @@ const Investments = () => {
   const confirmTxDelete = async () => {
     if (!txDeleteId) return;
     const { error } = await supabase.from("investment_transactions").delete().eq("id", txDeleteId);
-    if (error) toast.error(error.message);
+    if (error) toast.error(saveErrorMessage(error));
     else { toast.success("Transaction deleted"); fetchInvestments(); }
     setTxDeleteId(null);
   };

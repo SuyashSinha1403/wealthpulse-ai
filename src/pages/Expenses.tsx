@@ -16,6 +16,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Plus, Pencil, Trash2, Receipt } from "lucide-react";
 import { toast } from "sonner";
 import { AiInsightsSection } from "@/components/AiInsightsSection";
+import { saveErrorMessage } from "@/lib/saveError";
 
 const SHORT_CATEGORIES = ["Food", "Transport", "Shopping", "Entertainment", "Groceries", "Personal", "Other"];
 const LONG_CATEGORIES = ["Rent", "EMI", "Credit Card", "Insurance", "Travel", "Education", "Medical", "Other"];
@@ -103,7 +104,7 @@ const Expenses = () => {
         p_bank_account_id: bankId,
       });
 
-      if (error) { toast.error(error.message); return; }
+      if (error) { toast.error(saveErrorMessage(error)); return; }
 
       const result = data as any;
       if (result && !result.success) {
@@ -123,11 +124,11 @@ const Expenses = () => {
 
       if (editing) {
         const { error } = await supabase.from("expenses").update(payload).eq("id", editing.id);
-        if (error) { toast.error(error.message); return; }
+        if (error) { toast.error(saveErrorMessage(error)); return; }
         toast.success("Expense updated");
       } else {
         const { error } = await supabase.from("expenses").insert(payload);
-        if (error) { toast.error(error.message); return; }
+        if (error) { toast.error(saveErrorMessage(error)); return; }
         toast.success("Expense added");
       }
     }
@@ -141,7 +142,7 @@ const Expenses = () => {
   const handleDelete = async () => {
     if (!deleteId) return;
     const { error } = await supabase.from("expenses").delete().eq("id", deleteId);
-    if (error) { toast.error(error.message); } else { toast.success("Deleted"); }
+    if (error) { toast.error(saveErrorMessage(error)); } else { toast.success("Deleted"); }
     setDeleteId(null);
     fetchExpenses();
     fetchBankAccounts();

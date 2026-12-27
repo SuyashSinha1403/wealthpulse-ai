@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchCurrentRate, noRateMessage } from "@/lib/serverFunctions";
 import * as XLSX from "xlsx";
+import { importFailReason } from "@/lib/saveError";
 
 interface ImportedStatementRow {
   date: string;
@@ -142,6 +143,7 @@ export function ImportCashFlowDialog({
   const [importProgress, setImportProgress] = useState(0);
   const [importTotal, setImportTotal] = useState(0);
   const [importResults, setImportResults] = useState({ success: 0, skipped: 0, failed: 0 });
+  const [failReason, setFailReason] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
 
   const reset = () => {
@@ -326,6 +328,7 @@ export function ImportCashFlowDialog({
 
     let success = 0;
     let failed = 0;
+    let reason = "";
     const skipped = duplicateAction === "skip" ? duplicateRows.length : 0;
 
     const rates: Record<string, number | null> = {};
@@ -380,10 +383,12 @@ export function ImportCashFlowDialog({
         success++;
       } catch (error) {
         console.error("Failed to import statement row:", error);
+        reason ||= importFailReason(error);
         failed++;
       }
     }
 
+    setFailReason(reason);
     setImportResults({ success, skipped, failed });
     setStep("done");
     if (success > 0) onImportComplete();
@@ -588,6 +593,7 @@ export function ImportCashFlowDialog({
               {importResults.skipped > 0 && <span className="text-warning">{importResults.skipped} skipped</span>}
               {importResults.failed > 0 && <span className="text-destructive">{importResults.failed} failed</span>}
             </div>
+            {failReason && <p className="text-sm text-destructive">{failReason}</p>}
             <Button onClick={() => handleClose(false)}>Done</Button>
           </div>
         )}

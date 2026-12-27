@@ -26,6 +26,7 @@ import { format } from "date-fns";
 import { CalendarIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { Database } from "@/integrations/supabase/types";
+import { saveErrorMessage } from "@/lib/saveError";
 
 const LOAN_TYPES = ["Home Loan", "Car Loan", "Personal Loan", "Education Loan", "Other"];
 const REVOLVING_CREDIT_TYPES = ["Credit Card", "Overdraft", "Line of Credit"];
@@ -149,10 +150,10 @@ const Liabilities = () => {
     };
     if (editing) {
       const { error } = await supabase.from("liabilities").update(payload).eq("id", editing.id);
-      if (error) { toast.error(error.message); return; }
+      if (error) { toast.error(saveErrorMessage(error)); return; }
     } else {
       const { error } = await supabase.from("liabilities").insert(payload);
-      if (error) { toast.error(error.message); return; }
+      if (error) { toast.error(saveErrorMessage(error)); return; }
     }
     toast.success(editing ? "Updated" : "Added");
     setOpen(false); resetForm(); fetchData();
@@ -161,7 +162,7 @@ const Liabilities = () => {
   const handleDelete = async () => {
     if (!deleteId) return;
     const { error } = await supabase.from("liabilities").delete().eq("id", deleteId);
-    if (error) { toast.error(error.message); } else { toast.success("Deleted"); }
+    if (error) { toast.error(saveErrorMessage(error)); } else { toast.success("Deleted"); }
     setDeleteId(null);
     fetchData();
   };
