@@ -51,49 +51,55 @@
   --chart-7: 335 60% 54.3%;
   --chart-8: 231 68% 61.8%;
   --chart-9: 194 11% 53.9%;
-  --steel: linear-gradient(90deg, #8c979f, #f1f5f7 24%, #c9d2d7 58%, #77828a);
-  --steel-rim: #69747c;
-  --steel-handle: #7b868e;
+  --steel-1: #8f9aa2;
+  --steel-2: #c3ccd1;
+  --steel-3: #f3f6f7;
+  --steel-inside: #56636b;
+  --steel-line: #73808a;
+  --steel-frame: #64717a;
+  --steel-grip: #0b5560;
+  --hero-figure: 194 71% 14.7%;
+  --track: 177 41% 72.2%;
 }
 
 html.dark {
   color-scheme: dark;
-  --background: 192 74% 10.6%;
-  --foreground: 171 42% 93.9%;
-  --card: 192 67% 14.3%;
-  --popover: 192 63% 17.1%;
-  --secondary: 190 58% 19.6%;
-  --muted: 192 61% 18.2%;
-  --muted-foreground: 184 22% 71.2%;
-  --border: 192 51% 23.3%;
-  --input: 191 35% 37.8%;
-  --accent: 190 60% 22.5%;
-  --accent-foreground: 171 42% 93.9%;
+  --background: 195 28% 5%;
+  --foreground: 180 14% 94%;
+  --card: 195 17% 10.5%;
+  --popover: 195 16% 13%;
+  --secondary: 193 13% 16%;
+  --muted: 193 13% 15.5%;
+  --muted-foreground: 188 9% 70%;
+  --border: 193 11% 21%;
+  --input: 190 10% 42%;
+  --accent: 192 14% 20%;
+  --accent-foreground: 180 14% 94%;
   --primary: 177 41% 72.2%;
-  --primary-foreground: 192 74% 10.6%;
+  --primary-foreground: 195 28% 5%;
   --destructive: 8 100% 82.9%;
   --destructive-foreground: 2 71% 13.3%;
   --warning: 35 82% 71.0%;
   --profit: 177 41% 72.2%;
   --loss: 8 100% 82.9%;
-  --hero: 190 72% 19.6%;
-  --hero-foreground: 171 42% 93.9%;
-  --sidebar-background: 192 69% 12.7%;
-  --band: 190 72% 19.6%;
-  --band-foreground: 171 42% 93.9%;
+  --hero: 193 19% 11.5%;
+  --hero-foreground: 180 14% 94%;
+  --sidebar-background: 195 24% 7%;
+  --band: 188 72% 18%;
+  --band-foreground: 180 14% 94%;
   --band-button: 177 41% 72.2%;
-  --band-button-foreground: 192 74% 10.6%;
-  --card-foreground: 171 42% 93.9%;
-  --popover-foreground: 171 42% 93.9%;
-  --secondary-foreground: 171 42% 93.9%;
-  --sidebar-foreground: 171 42% 93.9%;
+  --band-button-foreground: 195 28% 5%;
+  --card-foreground: 180 14% 94%;
+  --popover-foreground: 180 14% 94%;
+  --secondary-foreground: 180 14% 94%;
+  --sidebar-foreground: 180 14% 94%;
   --ring: 177 41% 72.2%;
   --sidebar-ring: 177 41% 72.2%;
   --sidebar-primary: 177 41% 72.2%;
-  --sidebar-primary-foreground: 192 74% 10.6%;
-  --sidebar-accent: 190 72% 19.6%;
-  --sidebar-accent-foreground: 171 42% 93.9%;
-  --sidebar-border: 192 51% 23.3%;
+  --sidebar-primary-foreground: 195 28% 5%;
+  --sidebar-accent: 177 41% 72.2%;
+  --sidebar-accent-foreground: 195 28% 5%;
+  --sidebar-border: 193 11% 18%;
   --chart-1: 185 100% 35.5%;
   --chart-2: 18 72% 56.5%;
   --chart-3: 227 81% 68.8%;
@@ -103,9 +109,15 @@ html.dark {
   --chart-7: 333 67% 62.7%;
   --chart-8: 218 71% 58.4%;
   --chart-9: 191 14% 60.4%;
-  --steel: linear-gradient(90deg, #7e8a92, #e3e9ec 24%, #b4bfc5 58%, #65717a);
-  --steel-rim: #4f5b63;
-  --steel-handle: #94a0a8;
+  --steel-1: #87929a;
+  --steel-2: #b7c1c7;
+  --steel-3: #e6ecee;
+  --steel-inside: #2c363b;
+  --steel-line: #5f6b73;
+  --steel-frame: #74818a;
+  --steel-grip: #9bd5cf;
+  --hero-figure: 177 41% 72.2%;
+  --track: 190 10% 24%;
 }
 
 @layer base {
@@ -159,17 +171,11 @@ html.dark {
 }
 
 /* The one moving moment: the tiffin opens. */
-.tiffin-lid,
-.tiffin-tier,
+.tiffin-move,
 .tiffin-label {
   transition:
-    transform 0.7s cubic-bezier(0.25, 1.25, 0.4, 1),
-    height 0.35s ease,
+    transform 0.75s cubic-bezier(0.25, 1.2, 0.4, 1),
     opacity 0.35s ease;
-}
-.tiffin-steel {
-  background: var(--steel);
-  color: #10242b;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -11,10 +11,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
-import { Building2, CirclePlus, Pencil, Plus, Trash2, Wallet } from "lucide-react";
+import { CirclePlus, Pencil, Plus, Trash2, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import { AiInsightsSection } from "@/components/AiInsightsSection";
-import { PrototypeSyncPanel } from "@/components/PrototypeSyncPanel";
 
 interface BankAccount {
   id: string; bank_name: string; account_type: string; balance: number; notes: string | null;
@@ -122,13 +121,13 @@ const BankAccounts = () => {
   };
 
   const trackOptions = [
-    { title: "Savings account", description: "Track balances from banks not connected yet", bankName: "", accountType: "Savings", action: "Track" },
+    { title: "Savings account", description: "Everyday savings with any bank", bankName: "", accountType: "Savings", action: "Track" },
     { title: "Salary account", description: "Track monthly salary inflow and balance", bankName: "", accountType: "Salary", action: "Track" },
     { title: "Fixed Deposit", description: "Track principal, maturity value, and liquidity", bankName: "", accountType: "Fixed Deposit", action: "Track" },
     { title: "Recurring Deposit", description: "Track monthly deposits and target maturity", bankName: "", accountType: "Recurring Deposit", action: "Track" },
     { title: "UPI / wallet", description: "Track Paytm, PhonePe, GPay, or prepaid wallet balance", bankName: "", accountType: "Wallet", action: "Track" },
     { title: "Cash", description: "Track cash kept outside bank accounts", bankName: "Cash", accountType: "Cash", action: "Add" },
-    { title: "Other bank", description: "Track a bank not listed in sync providers", bankName: "", accountType: "Other", action: "Add" },
+    { title: "Other account", description: "Any account that doesn't fit above", bankName: "", accountType: "Other", action: "Add" },
   ];
 
   const openTrackAccount = (bankName: string, accountType: string) => {
@@ -197,10 +196,10 @@ const BankAccounts = () => {
 
       <div className="rounded-2xl bg-hero p-5 text-hero-foreground sm:p-6">
         <p className="font-semibold">Total bank balance ({baseCurrency})</p>
-        <p className="font-display text-5xl font-extrabold leading-none">{formatCurrency(total, baseCurrency)}</p>
+        <p className="font-display text-5xl font-extrabold leading-none text-hero-figure">{formatCurrency(total, baseCurrency)}</p>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 gap-4 empty:hidden md:grid-cols-2 lg:grid-cols-3">
         {accounts.map(a => (
           <div key={a.id} className="glass-card rounded-xl p-5 group">
             <div className="flex items-start justify-between">
@@ -225,29 +224,17 @@ const BankAccounts = () => {
       </div>
 
       {accounts.length === 0 && (
-        <div className="text-center py-16 text-muted-foreground">
-          <Building2 className="h-12 w-12 mx-auto mb-4 opacity-30" />
-          <p>No bank accounts added yet.</p>
+        <div className="flex flex-col items-start gap-4 rounded-2xl border border-border bg-card p-5 sm:p-6">
+          <p className="text-lg font-semibold">No accounts yet. Start with the one you use most.</p>
+          <Button className="gap-2" onClick={() => setOpen(true)}><Plus className="h-4 w-4" />Add account</Button>
         </div>
       )}
-
-      <PrototypeSyncPanel
-        title="Link your bank accounts"
-        description="Choose the account type first, then select your bank or upload a statement. Unsupported banks can still be tracked manually."
-        actions={[
-          { label: "Sync bank account", detail: "Savings, salary, current", providers: ["HDFC Bank", "SBI", "ICICI Bank", "Axis Bank", "Other bank"] },
-          { label: "Sync deposits", detail: "FD, RD, sweep balances", providers: ["HDFC Bank", "SBI", "ICICI Bank", "Bank statement"] },
-          { label: "Sync UPI / wallet", detail: "Wallet and UPI cash-flow signals", providers: ["Paytm", "PhonePe", "Google Pay", "Manual upload"] },
-          { label: "Upload statement", detail: "PDF/CSV fallback", providers: ["Bank PDF", "Bank CSV", "Account aggregator export", "Manual entry"] },
-        ]}
-        footnote="Prototype mode does not connect to real accounts. It demonstrates the consent screen and future integration path."
-      />
 
       <section className="overflow-hidden rounded-2xl border border-border/70 bg-card">
         <div className="flex items-center justify-between gap-3 px-4 pb-1 pt-5 sm:px-5">
           <div>
-            <h2 className="text-xl font-bold leading-tight">Track more accounts</h2>
-            <p className="text-sm text-muted-foreground">If your bank or wallet is not synced, add it manually so WealthPulse can include it in cash-flow planning.</p>
+            <h2 className="text-xl font-bold leading-tight">Add an account</h2>
+            <p className="text-sm text-muted-foreground">Pick a type and enter the balance yourself. Update it whenever it changes.</p>
           </div>
         </div>
         <div className="grid gap-x-10 px-4 pb-4 sm:grid-cols-2 sm:px-5">

@@ -87,6 +87,11 @@ const toMonthly = (val: number, freq: string) => {
   return val;
 };
 
+/** The dashboard tiffin never has more boxes than this. */
+const MAX_TIERS = 6;
+
+const months = (count: number) => `${count} ${count === 1 ? "month" : "months"}`;
+
 interface HealthRowProps {
   title: string;
   value: string;
@@ -130,6 +135,8 @@ const Dashboard = () => {
     liabilities: 0,
   });
   const [allocation, setAllocation] = useState<{ name: string; value: number }[]>([]);
+  const [investmentTypes, setInvestmentTypes] = useState<{ name: string; value: number }[]>([]);
+  const [avgMonths, setAvgMonths] = useState({ income: 0, expenses: 0 });
   const [monthlyExpenses, setMonthlyExpenses] = useState<{ category: string; amount: number }[]>([]);
   const [liabilityBreakdown, setLiabilityBreakdown] = useState<{ name: string; value: number }[]>([]);
   const [trendData, setTrendData] = useState<{ date: string; netWorth: number }[]>([]);
@@ -332,6 +339,7 @@ const Dashboard = () => {
         ? incMonthValues.reduce((s, v) => s + v, 0) / incMonthValues.length
         : 0;
       setAvgMonthlyIncome(avgIncome);
+      setAvgMonths({ income: incMonthValues.length, expenses: expMonthValues.length });
 
       // Monthly income (current month - for stat card)
       const totalMonthlyIncome = (incRes.data || []).reduce(
@@ -360,6 +368,7 @@ const Dashboard = () => {
           (allocationMap[i.asset_class] || 0) +
           Number(i.base_currency_value ?? i.current_value ?? 0);
       });
+      setInvestmentTypes(Object.entries(allocationMap).map(([name, value]) => ({ name, value })));
       if (bankBalance > 0) allocationMap["Cash"] = bankBalance;
       setAllocation(Object.entries(allocationMap).map(([name, value]) => ({ name, value })));
 
@@ -510,25 +519,50 @@ const Dashboard = () => {
     return (monthlyInvestmentAdded / monthlyIncome) * 100;
   }, [monthlyInvestmentAdded, monthlyIncome]);
 
+  // Say which period each figure covers, because this month and the averages differ.
+  const monthName = new Date().toLocaleString("en-IN", { month: "long" });
+  const averagePeriod =
+    avgMonths.income === 0 || avgMonths.expenses === 0
+      ? "Needs income and spending"
+      : avgMonths.income === avgMonths.expenses
+        ? `Average of ${months(avgMonths.income)}`
+        : `Average: income over ${months(avgMonths.income)}, spending over ${months(avgMonths.expenses)}`;
+
   const spentShare = monthlyIncome > 0 ? Math.min((stats.expenses / monthlyIncome) * 100, 100) : stats.expenses > 0 ? 100 : 0;
 
   // The tiffin holds what you own. Loans sit outside it.
   const tiffinTiers = useMemo<TiffinTier[]>(() => {
     const owned = stats.investments + stats.bankBalance;
     if (owned <= 0) return [];
-    return [
-      { key: "investments", label: "Investments", value: stats.investments, path: "/investments" },
-      { key: "cash", label: "Cash in bank", value: stats.bankBalance, path: "/bank-accounts" },
+    const items = [
+      ...investmentTypes.map((item) => ({ key: item.name, label: item.name, value: item.value, path: "/investments" })),
+      { key: "cash-in-bank", label: "Cash in bank", value: stats.bankBalance, path: "/bank-accounts" },
     ]
       .filter((item) => item.value > 0)
-      .map((item) => ({
-        key: item.key,
-        label: item.label,
-        detail: formatCurrency(item.value, baseCurrency),
-        share: item.value / owned,
-        onClick: () => navigate(item.path),
-      }));
-  }, [stats.investments, stats.bankBalance, baseCurrency, navigate]);
+      .sort((x, y) => y.value - x.value);
+
+    // At most six boxes. The smallest types share the last one.
+    const investments = items.filter((item) => item.path === "/investments");
+    const room = items.length > investments.length ? MAX_TIERS - 1 : MAX_TIERS;
+    const grouped = investments.length > room ? investments.slice(room - 1) : [];
+    const kept = items.filter((item) => !grouped.includes(item));
+    if (grouped.length > 0) {
+      kept.push({
+        key: "other-investments",
+        label: `${grouped.length} other types`,
+        value: grouped.reduce((sum, item) => sum + item.value, 0),
+        path: "/investments",
+      });
+    }
+
+    return kept.map((item) => ({
+      key: item.key,
+      label: item.label,
+      detail: formatCurrency(item.value, baseCurrency),
+      share: item.value / owned,
+      onClick: () => navigate(item.path),
+    }));
+  }, [investmentTypes, stats.investments, stats.bankBalance, baseCurrency, navigate]);
 
   const diversification = useMemo(() => {
     if (!largestHolding) return null;
@@ -593,33 +627,33 @@ const Dashboard = () => {
   return (
     <div className="space-y-5 sm:space-y-6">
       {/* Net worth and where it sits */}
-      <section className="overflow-hidden rounded-3xl bg-hero px-5 pb-6 pt-6 text-hero-foreground sm:px-8 sm:pt-8">
-        <div className="grid items-end gap-x-10 gap-y-2 lg:grid-cols-2">
-          <div className="self-center">
-            <h1 className="text-lg font-semibold [font-family:inherit]">Net worth ({baseCurrency})</h1>
+      <section className="overflow-hidden rounded-3xl bg-hero px-5 py-6 text-hero-foreground sm:px-8 lg:py-4">
+        <div className="grid items-center gap-x-10 gap-y-7 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+          <div>
+            <h1 className="font-semibold [font-family:inherit]">Net worth today ({baseCurrency})</h1>
             <button
               type="button"
               onClick={() => nwSectionRef.current?.scrollIntoView({ behavior: "smooth" })}
-              className="block max-w-full text-left font-display text-[clamp(2.75rem,7vw,4.75rem)] font-extrabold leading-none underline-offset-8 hover:underline"
+              className="block max-w-full text-left font-display text-[clamp(2.75rem,4.6vw,4rem)] font-extrabold leading-none text-hero-figure underline-offset-8 hover:underline"
             >
               {formatCurrency(netWorth, baseCurrency)}
             </button>
             <button
               type="button"
               onClick={() => navigate("/liabilities")}
-              className="mt-4 flex min-h-12 w-full max-w-sm items-center justify-between gap-4 rounded-2xl border-2 border-current px-5 py-2 text-left"
+              className="mt-1 flex min-h-11 items-baseline gap-2 py-2 text-left underline-offset-4 hover:underline"
             >
-              <span className="font-semibold">Loans and cards</span>
-              <span className="font-display text-2xl font-bold leading-none">{formatCurrency(stats.liabilities, baseCurrency)}</span>
+              <span>after loans and cards of</span>
+              <span className="font-display text-xl font-bold leading-none">{formatCurrency(stats.liabilities, baseCurrency)}</span>
             </button>
-            <Button size="lg" onClick={() => navigate("/goal-planner")} className="mt-5">
+            <Button onClick={() => navigate("/goal-planner")} className="mt-2">
               Build goal plan
             </Button>
           </div>
           {tiffinTiers.length > 0 ? (
-            <Tiffin tiers={tiffinTiers} size={190} />
+            <Tiffin tiers={tiffinTiers} compact />
           ) : (
-            <p className="mt-6 text-lg">Add an investment or a bank account and your tiffin fills up here.</p>
+            <p className="text-lg">Add an investment or a bank account and your tiffin fills up here.</p>
           )}
         </div>
       </section>
@@ -628,12 +662,14 @@ const Dashboard = () => {
         {/* This month */}
         <section className="glass-card rounded-2xl p-5 sm:p-6">
           <div className="flex items-baseline justify-between gap-3">
-            <h2 className="text-2xl font-bold leading-tight">This month</h2>
-            <button type="button" onClick={() => navigate("/cash-flow")} className="min-h-11 font-semibold text-primary underline underline-offset-4">
+            <h2 className="text-2xl font-bold leading-tight">
+              This month <span className="font-sans text-base font-normal text-muted-foreground">{monthName}</span>
+            </h2>
+            <button type="button" onClick={() => navigate("/cash-flow")} className="min-h-11 shrink-0 font-semibold text-primary underline underline-offset-4">
               Cash flow
             </button>
           </div>
-          <p className="mt-2 text-muted-foreground">{monthlySavings >= 0 ? "Left to save" : "Spent more than came in"}</p>
+          <p className="mt-2 text-muted-foreground">{monthlySavings >= 0 ? `Left to save in ${monthName}` : `Spent more than came in during ${monthName}`}</p>
           <p className={`text-4xl font-extrabold leading-none ${monthlySavings >= 0 ? "" : "text-destructive"}`}>
             {formatCurrency(Math.abs(monthlySavings), baseCurrency)}
           </p>
@@ -642,22 +678,22 @@ const Dashboard = () => {
               {savingsTrend.positive ? "Up" : "Down"} {savingsTrend.value}
             </p>
           ) : null}
-          <div className="mt-5 h-4 overflow-hidden rounded-full bg-hero">
+          <div className="mt-5 h-4 overflow-hidden rounded-full bg-track">
             <div className="h-full bg-primary transition-[width] duration-700" style={{ width: `${spentShare}%` }} />
           </div>
-          <dl className="mt-3 flex flex-wrap justify-between gap-x-6 gap-y-2">
+          <dl className="mt-3 flex justify-between gap-4">
             <div>
               <dt className="flex items-center gap-2 text-sm text-muted-foreground"><span className="h-3 w-3 rounded-full bg-primary" aria-hidden="true" />Went out</dt>
               <dd className="font-display text-xl font-bold">{formatCurrency(stats.expenses, baseCurrency)}</dd>
             </div>
             <div className="text-right">
-              <dt className="text-sm text-muted-foreground">Came in</dt>
+              <dt className="text-sm text-muted-foreground">Regular monthly income</dt>
               <dd className="font-display text-xl font-bold">{formatCurrency(monthlyIncome, baseCurrency)}</dd>
             </div>
           </dl>
           {monthlyExpenses.length > 0 ? (
             <dl className="mt-5 border-t border-border">
-              {[...monthlyExpenses].sort((a, b) => b.amount - a.amount).slice(0, 3).map((item) => (
+              {[...monthlyExpenses].sort((a, b) => b.amount - a.amount).slice(0, 5).map((item) => (
                 <div key={item.category} className="flex justify-between gap-4 border-b border-border py-2.5 last:border-b-0">
                   <dt>{item.category}</dt>
                   <dd className="font-semibold">{formatCurrency(item.amount, baseCurrency)}</dd>
@@ -674,30 +710,35 @@ const Dashboard = () => {
           <div className="mt-2 [&>button:last-child]:border-b-0">
           <HealthRow
             title="Savings rate"
+            subtitle={averagePeriod}
             value={avgMonthlyIncome > 0 ? `${(((avgMonthlyIncome - avgMonthlyExpenses) / avgMonthlyIncome) * 100).toFixed(1)}%` : "0.0%"}
             valueColor={avgMonthlyIncome > 0 && (avgMonthlyIncome - avgMonthlyExpenses) / avgMonthlyIncome >= 0.3 ? "text-primary" : "text-destructive"}
             formula="(Avg Monthly Income − Avg Monthly Expenses) ÷ Avg Monthly Income × 100"
           />
           <HealthRow
             title="Spent from income"
+            subtitle={averagePeriod}
             value={(() => { const r = avgMonthlyIncome > 0 ? (avgMonthlyExpenses / avgMonthlyIncome) * 100 : 0; return `${r.toFixed(1)}%`; })()}
             valueColor={(() => { const r = avgMonthlyIncome > 0 ? (avgMonthlyExpenses / avgMonthlyIncome) * 100 : 0; return r < 50 ? "text-primary" : r < 70 ? "text-warning" : "text-destructive"; })()}
             formula="Avg Monthly Expenses ÷ Avg Monthly Income × 100"
           />
           <HealthRow
             title="Yearly return (XIRR)"
+            subtitle="Since your first purchase"
             value={portfolioReturn !== null ? `${portfolioReturn >= 0 ? "+" : ""}${portfolioReturn.toFixed(2)}%` : "—"}
-            valueColor={portfolioReturn !== null && portfolioReturn >= 0 ? "text-primary" : "text-destructive"}
+            valueColor={portfolioReturn === null ? "text-muted-foreground" : portfolioReturn >= 0 ? "text-primary" : "text-destructive"}
             formula="Annualized return (XIRR) on all buy/sell transactions vs current portfolio value"
           />
           <HealthRow
             title="Cash would last"
+            subtitle={avgMonths.expenses > 0 ? `At your average spending over ${months(avgMonths.expenses)}` : "Needs spending"}
             value={emergencyRunway !== null ? `${emergencyRunway.toFixed(1)} months` : "—"}
             valueColor={emergencyRunway === null ? "text-muted-foreground" : emergencyRunway < 3 ? "text-destructive" : emergencyRunway < 6 ? "text-warning" : "text-primary"}
             formula="Total Cash (Bank Balances) ÷ Avg Monthly Expenses"
           />
           <HealthRow
             title="Invested from income"
+            subtitle={`This month, ${monthName}`}
             value={monthlyIncome > 0 ? `${investmentRate.toFixed(1)}%` : "—"}
             valueColor={investmentRate >= 20 ? "text-primary" : investmentRate >= 10 ? "text-warning" : "text-destructive"}
             formula="This Month's Investment Purchases ÷ Monthly Income × 100"
@@ -706,7 +747,7 @@ const Dashboard = () => {
             title="Spread"
             value={diversification?.label || "—"}
             valueColor={diversification?.color || "text-muted-foreground"}
-            subtitle={largestHolding ? `Top: ${largestHolding.name} (${largestHolding.pct.toFixed(0)}%)` : "No data"}
+            subtitle={largestHolding ? `Today. Largest: ${largestHolding.name} (${largestHolding.pct.toFixed(0)}%)` : "No data"}
             formula="Largest holding >25% → Concentrated, 10-25% → Moderate, <10% → Well Diversified"
           />
           </div>

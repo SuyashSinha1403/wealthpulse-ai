@@ -156,7 +156,7 @@ const GoalPlanner = () => {
         </div>
         <div>
           <p className="font-semibold">Plan readiness</p>
-          <p className="font-display text-6xl font-extrabold leading-none">
+          <p className="font-display text-6xl font-extrabold leading-none text-hero-figure">
             {plan.healthScore}
             <span className="ml-1 text-2xl font-bold">/ 100</span>
           </p>
@@ -341,7 +341,7 @@ const GoalPlanner = () => {
                 Where should the monthly money go?
               </CardTitle>
               <p className="text-sm text-muted-foreground">
-                Prototype allocation only. It maps your timeline and risk comfort into common India-friendly buckets.
+                A starting split worked out from your timeline and risk comfort. It is not investment advice.
               </p>
             </CardHeader>
             <CardContent>
@@ -467,22 +467,6 @@ const GoalPlanner = () => {
           </div>
         ))}
       </dl>
-
-      <Card className="border-primary/20">
-        <CardContent className="flex flex-col gap-4 p-5 md:flex-row md:items-center md:justify-between">
-          <div>
-            <p className="font-semibold">
-              Future step
-            </p>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Connect real cash-flow signals from bank and UPI notifications to update this plan automatically every month.
-            </p>
-          </div>
-          <Button onClick={generateAnswer} className="gap-2">
-            Generate answer
-          </Button>
-        </CardContent>
-      </Card>
     </div>
   );
 };

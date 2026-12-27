@@ -20,7 +20,6 @@ import { toast } from "sonner";
 import { ImportInvestmentsDialog } from "@/components/ImportInvestmentsDialog";
 import { PortfolioAnalytics } from "@/components/PortfolioAnalytics";
 import { AiInsightsSection } from "@/components/AiInsightsSection";
-import { PrototypeSyncPanel } from "@/components/PrototypeSyncPanel";
 
 
 const MUTUAL_FUND_CLASSES = ["Mutual Funds", "Global Funds"];
@@ -789,7 +788,7 @@ const Investments = () => {
       if (pairs.length > 0) fetchRates(pairs);
       toast.success("Refreshing prices & rates…");
     } else {
-      toast.info("No API-connected assets to refresh");
+      toast.info("None of these have a live price to refresh");
     }
   };
 
@@ -916,7 +915,7 @@ const Investments = () => {
     { title: "PPF", description: "Long-term tax-free savings", assetClass: "PPF", action: "Track" },
     { title: "ESOPs / RSUs", description: "Manage your company equity", assetClass: "ESOPs / RSUs", action: "Track" },
     { title: "Fixed Deposits", description: "Secure returns on your savings", assetClass: "Fixed Deposits", action: "Track" },
-    { title: "Other broker", description: "Track a broker not listed above", assetClass: "Custom Asset", action: "Add" },
+    { title: "Something else", description: "Any asset not listed here", assetClass: "Custom Asset", action: "Add" },
   ];
 
   const openTrackAsset = (assetClass: string, title: string) => {
@@ -925,7 +924,7 @@ const Investments = () => {
     setForm({
       ...emptyForm,
       asset_class: assetClass,
-      asset_name: title === "Other broker" ? "" : title,
+      asset_name: title === "Something else" ? "" : title,
       currency: defaultCur,
       transaction_date: new Date().toISOString().split("T")[0],
     });
@@ -1319,7 +1318,7 @@ const Investments = () => {
       />
 
       {/* Asset Class Tabs */}
-      <div className="overflow-x-auto -mx-4 px-4 sm:mx-0 sm:px-0">
+      {investments.length > 0 && <div className="overflow-x-auto -mx-4 px-4 sm:mx-0 sm:px-0">
         <div className="flex items-center gap-1 min-w-max pb-1">
           {ASSET_CLASS_TABS.map((tab) => {
             const count = investments.filter((i) => tab.dbClasses.includes(i.asset_class)).length;
@@ -1340,10 +1339,10 @@ const Investments = () => {
             );
           })}
         </div>
-      </div>
+      </div>}
 
       {/* Holdings for selected tab */}
-      {(() => {
+      {investments.length > 0 && (() => {
         const activeTab = ASSET_CLASS_TABS.find((t) => t.label === activeAssetTab);
         if (!activeTab) return null;
         const tabInvestments = investments.filter((i) => activeTab.dbClasses.includes(i.asset_class));
@@ -1636,29 +1635,17 @@ const Investments = () => {
 
 
       {investments.length === 0 && (
-        <div className="text-center py-16 text-muted-foreground">
-          <TrendingUp className="h-12 w-12 mx-auto mb-4 opacity-30" />
-          <p>No investments yet. Add your first investment to get started.</p>
+        <div className="flex flex-col items-start gap-4 rounded-2xl border border-border bg-card p-5 sm:p-6">
+          <p className="text-lg font-semibold">Nothing added yet. Start with one investment you already have.</p>
+          <Button className="gap-2" onClick={() => setOpen(true)}><Plus className="h-4 w-4" />Add investment</Button>
         </div>
       )}
-
-      <PrototypeSyncPanel
-        title="Sync investments from your brokers"
-        description="Choose what you want to sync first. WealthPulse would then ask for the right broker, registrar, or statement source with read-only consent."
-        actions={[
-          { label: "Sync demat account", detail: "Equities, ETFs, SGBs", providers: ["Zerodha", "Groww", "Upstox", "Angel One", "Other broker"] },
-          { label: "Sync mutual funds", detail: "CAS, AMCs, registrar data", providers: ["Consolidated CAS", "CAMS", "KFintech", "Groww"] },
-          { label: "Sync bonds", detail: "RBI bonds, SGBs, debt holdings", providers: ["RBI Retail Direct", "GoldenPi", "Wint Wealth", "Manual upload"] },
-          { label: "Sync fixed income", detail: "FDs, RDs, NPS, PPF", providers: ["Bank statement", "NPS CRA", "EPFO", "Manual upload"] },
-        ]}
-        footnote="In a real build this would use broker/OAuth, CAS, or statement imports with read-only consent. In demo mode it only shows the intended product flow."
-      />
 
       <section className="overflow-hidden rounded-2xl border border-border/70 bg-card">
         <div className="flex items-center justify-between gap-3 px-4 pb-1 pt-5 sm:px-5">
           <div>
-            <h2 className="text-xl font-bold leading-tight">Track more investments</h2>
-            <p className="text-sm text-muted-foreground">If your broker or asset is not synced, add it manually and let WealthPulse include it in your plan.</p>
+            <h2 className="text-xl font-bold leading-tight">Add an investment</h2>
+            <p className="text-sm text-muted-foreground">Pick a type and fill in the details yourself. If you have a file from your broker, use Import at the top.</p>
           </div>
         </div>
         <div className="grid gap-x-10 px-4 pb-4 sm:grid-cols-2 sm:px-5">

@@ -11,14 +11,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Plus, Pencil, Trash2, AlertTriangle, Landmark, CreditCard, Upload } from "lucide-react";
+import { Plus, Pencil, Trash2, Landmark, CreditCard, Upload } from "lucide-react";
 import { ImportLiabilitiesDialog } from "@/components/ImportLiabilitiesDialog";
 import { toast } from "sonner";
 import { AiInsightsSection } from "@/components/AiInsightsSection";
 import { LoanPlanner } from "@/components/LoanPlanner";
 import { LoanAnalytics } from "@/components/LoanAnalytics";
 import { DebtHealthMetrics } from "@/components/DebtHealthMetrics";
-import { PrototypeSyncPanel } from "@/components/PrototypeSyncPanel";
 import { getLoanStatus, isRevolvingCredit, REVOLVING_TYPES } from "@/lib/loanCalculations";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
@@ -437,9 +436,12 @@ const Liabilities = () => {
             );
           })}
           {items.length === 0 && (
-            <div className="text-center py-12 text-muted-foreground">
-              <AlertTriangle className="h-10 w-10 mx-auto mb-3 opacity-30" />
-              <p className="text-sm">No debts tracked yet. Add a loan or credit card to get started.</p>
+            <div className="flex flex-col items-start gap-4 rounded-2xl border border-border bg-card p-5 sm:p-6">
+              <p className="text-lg font-semibold">No loans or cards added. If you have one, add it here.</p>
+              <div className="flex flex-wrap gap-2">
+                <Button onClick={() => openAddDialog("loan")}>Add a loan</Button>
+                <Button variant="outline" onClick={() => openAddDialog("credit_card")}>Add a credit card</Button>
+              </div>
             </div>
           )}
         </TabsContent>
@@ -459,18 +461,6 @@ const Liabilities = () => {
           <DebtHealthMetrics loans={items} totalMonthlyEMI={totalMonthly} totalOutstanding={total} />
         </TabsContent>
       </Tabs>
-
-      <PrototypeSyncPanel
-        title="Sync loans and credit cards"
-        description="For the prototype, this shows how WealthPulse would pull liability data from lenders and credit bureaus to keep debt plans accurate."
-        actions={[
-          { label: "Sync credit cards", detail: "Outstanding, due date, limit" },
-          { label: "Sync home loan", detail: "EMI, tenure, rate changes" },
-          { label: "Sync education loan", detail: "Moratorium and EMI plan" },
-          { label: "Upload loan statement", detail: "PDF/CSV fallback" },
-        ]}
-        footnote="This is read-only and advisory. WealthPulse does not initiate repayments or change loan terms."
-      />
 
       <AiInsightsSection context="liabilities" />
 

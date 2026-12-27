@@ -24,7 +24,7 @@ export function AuthShell({ children }: { children: ReactNode }) {
         </div>
         <div className="hidden flex-1 flex-col justify-center gap-8 lg:flex">
           <h1 className="max-w-[11em] text-5xl font-extrabold leading-[1.02]">Turn what you earn and owe into a plan</h1>
-          <Tiffin tiers={tiers} size={210} className="max-w-md" />
+          <Tiffin tiers={tiers} className="max-w-md" />
         </div>
       </aside>
       <main className="flex items-start justify-center px-5 py-8 sm:px-8 lg:items-center">

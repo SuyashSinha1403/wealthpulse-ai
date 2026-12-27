@@ -59,9 +59,11 @@ export default {
 			profit: 'hsl(var(--profit))',
 			loss: 'hsl(var(--loss))',
 			warning: 'hsl(var(--warning))',
+			track: 'hsl(var(--track))',
 			hero: {
 				DEFAULT: 'hsl(var(--hero))',
-				foreground: 'hsl(var(--hero-foreground))'
+				foreground: 'hsl(var(--hero-foreground))',
+				figure: 'hsl(var(--hero-figure))'
 			},
 			band: {
 				DEFAULT: 'hsl(var(--band))',
