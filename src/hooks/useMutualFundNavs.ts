@@ -11,6 +11,21 @@ interface MutualFundNav {
 }
 
 /**
+ * One fund's latest price and type. Asked through this site's own address first (see vercel.json),
+ * because some networks and browsers block the fund site itself, then directly.
+ */
+async function askFund(code: string): Promise<Response> {
+  const id = encodeURIComponent(code);
+  try {
+    const own = await fetch(`/api/fund/${id}`);
+    if (own.ok && own.headers.get("content-type")?.includes("json")) return own;
+  } catch {
+    // fall through to the fund site
+  }
+  return fetch(`https://api.mfapi.in/mf/${id}/latest`);
+}
+
+/**
  * Fetches latest NAVs for Indian mutual funds using MFAPI (https://api.mfapi.in).
  * Expects each key to be the mutual fund scheme code used in the URL.
  */
@@ -29,7 +44,7 @@ export function useMutualFundNavs() {
       const results = await Promise.all(
         uniqueCodes.map(async (code) => {
           try {
-            const res = await fetch(`https://api.mfapi.in/mf/${encodeURIComponent(code)}`);
+            const res = await askFund(code);
             if (!res.ok) {
               return [
                 code,
@@ -96,7 +111,14 @@ export function useMutualFundNavs() {
       for (const [code, nav] of results) {
         next[code] = nav;
       }
-      setPrices((prev) => ({ ...prev, ...next }));
+      // A failed refresh keeps the last good price instead of wiping it
+      setPrices((prev) => {
+        const merged = { ...prev };
+        for (const [code, nav] of Object.entries(next)) {
+          if (!nav.error || !prev[code] || prev[code].error) merged[code] = nav;
+        }
+        return merged;
+      });
     } finally {
       setLoading(false);
     }

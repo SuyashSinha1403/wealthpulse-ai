@@ -3,6 +3,8 @@ import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from "recharts";
 import { useStockMetadata, StockMetadata } from "@/hooks/useStockMetadata";
 import { useHistoricalPrices, HistoricalPrice } from "@/hooks/useHistoricalPrices";
 import { formatCurrency } from "@/lib/formatCurrency";
+import { formatPct } from "@/lib/portfolioReturn";
+import { fundCategory } from "@/lib/fundCategory";
 import { TrendingUp, AlertTriangle, Info, RefreshCw } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
@@ -54,18 +56,6 @@ interface Investment {
   base_currency_value: number;
 }
 
-interface Transaction {
-  id: string;
-  investment_id: string | null;
-  ticker_symbol: string | null;
-  quantity: number;
-  buy_price: number;
-  currency: string;
-  fx_rate_at_purchase: number | null;
-  transaction_date: string;
-  transaction_type: string;
-}
-
 interface MfPriceData {
   price: number;
   name: string;
@@ -75,7 +65,6 @@ interface MfPriceData {
 
 interface PortfolioAnalyticsProps {
   investments: Investment[];
-  transactions: Transaction[];
   displayCurrency: string;
   baseCurrency: string;
   getDisplayValues: (inv: Investment) => {
@@ -90,7 +79,13 @@ interface PortfolioAnalyticsProps {
   };
   toYahooTicker: (ticker: string, assetClass: string) => string;
   mfPrices?: Record<string, MfPriceData>;
+  /** Worked out once by the page, so every card shows the same return. */
+  portfolioXirr: number | null;
 }
+
+const NOT_ON_YAHOO = ["Crypto", "Mutual Funds", "Global Funds"];
+const hasYahooPrice = (inv: Investment) =>
+  inv.api_connected && !!inv.ticker_symbol && !NOT_ON_YAHOO.includes(inv.asset_class);
 
 // --- Risk metric computations ---
 
@@ -129,23 +124,23 @@ function covariance(a: number[], b: number[]): number {
 
 export function PortfolioAnalytics({
   investments,
-  transactions,
   displayCurrency,
   baseCurrency,
   getDisplayValues,
   toYahooTicker,
   mfPrices = {},
+  portfolioXirr,
 }: PortfolioAnalyticsProps) {
   const { metadata, loading: metaLoading, fetchMetadata } = useStockMetadata();
   const { history, loading: historyLoading, fetchHistory } = useHistoricalPrices();
   const [benchmarkReturns, setBenchmarkReturns] = useState<Record<string, { returnPct: number; current: number; start: number }>>({});
   const [benchmarkLoading, setBenchmarkLoading] = useState(false);
 
-  // Only fetch Yahoo Finance data for non-crypto API assets
+  // Shares and commodities only: funds are listed by scheme code and crypto by id, which Yahoo doesn't know
   const apiTickers = useMemo(
     () =>
       investments
-        .filter((i) => i.api_connected && i.ticker_symbol && i.asset_class !== "Crypto")
+        .filter(hasYahooPrice)
         .map((i) => toYahooTicker(i.ticker_symbol!, i.asset_class)),
     [investments, toYahooTicker]
   );
@@ -252,7 +247,7 @@ export function PortfolioAnalytics({
     mfs.forEach((inv) => {
       const val = getDisplayValues(inv).currentValue;
       const mfData = inv.ticker_symbol ? mfPrices[inv.ticker_symbol.trim()] : null;
-      const category = mfData?.category || "Unclassified";
+      const category = fundCategory(mfData?.category, inv.asset_name);
       map[category] = (map[category] || 0) + val;
     });
     return Object.entries(map)
@@ -319,57 +314,15 @@ export function PortfolioAnalytics({
     };
   }, [investments, totalValue, sectorAllocation, metadata, getDisplayValues, toYahooTicker]);
 
-  // XIRR calculation
-  const portfolioXirr = useMemo(() => {
-    const cashflows: { date: Date; amount: number }[] = [];
-    for (const tx of transactions) {
-      if (tx.transaction_type === "buy") {
-        const amt = tx.quantity * tx.buy_price * (tx.fx_rate_at_purchase || 1);
-        cashflows.push({ date: new Date(tx.transaction_date), amount: -amt });
-      } else if (tx.transaction_type === "sell") {
-        const amt = tx.quantity * tx.buy_price * (tx.fx_rate_at_purchase || 1);
-        cashflows.push({ date: new Date(tx.transaction_date), amount: amt });
-      }
-    }
-    // Value only the holdings whose purchases are listed above; the rest have no cost here.
-    const withPurchases = new Set(transactions.map((tx) => tx.investment_id));
-    const trackedValue = investments
-      .filter((inv) => withPurchases.has(inv.id))
-      .reduce((s, inv) => s + getDisplayValues(inv).currentValue, 0);
-    if (cashflows.length === 0 || trackedValue <= 0) return null;
-    cashflows.push({ date: new Date(), amount: trackedValue });
-
-    const d0 = cashflows.reduce((min, cf) => (cf.date < min ? cf.date : min), cashflows[0].date);
-    const daysDiff = (d: Date) => (d.getTime() - d0.getTime()) / (365.25 * 24 * 60 * 60 * 1000);
-    let rate = 0.1;
-    for (let iter = 0; iter < 200; iter++) {
-      let npv = 0, dnpv = 0;
-      for (const cf of cashflows) {
-        const t = daysDiff(cf.date);
-        const denom = Math.pow(1 + rate, t);
-        npv += cf.amount / denom;
-        dnpv -= (t * cf.amount) / (denom * (1 + rate));
-      }
-      if (Math.abs(dnpv) < 1e-12) break;
-      const newRate = rate - npv / dnpv;
-      if (Math.abs(newRate - rate) < 1e-7) { rate = newRate; break; }
-      rate = newRate;
-    }
-    return isFinite(rate) ? rate * 100 : null;
-  }, [transactions, investments, getDisplayValues]);
-
   // Portfolio risk metrics: volatility, beta, Sharpe
   const portfolioRiskMetrics = useMemo(() => {
     if (Object.keys(history).length === 0 || apiTickers.length === 0 || totalValue <= 0) return null;
 
     // Calculate weights based on current market values
     const weights: Record<string, number> = {};
-    investments.forEach((inv) => {
-      // Skip crypto — no Yahoo Finance historical data available
-      if (inv.api_connected && inv.ticker_symbol && inv.asset_class !== "Crypto") {
-        const yahoo = toYahooTicker(inv.ticker_symbol, inv.asset_class);
-        weights[yahoo] = getDisplayValues(inv).currentValue / totalValue;
-      }
+    investments.filter(hasYahooPrice).forEach((inv) => {
+      const yahoo = toYahooTicker(inv.ticker_symbol!, inv.asset_class);
+      weights[yahoo] = (weights[yahoo] || 0) + getDisplayValues(inv).currentValue / totalValue;
     });
     
     const tickerReturnsMap: Record<string, Record<string, number>> = {};
@@ -386,6 +339,11 @@ export function PortfolioAnalytics({
     }
 
     if (Object.keys(tickerReturnsMap).length === 0) return null;
+
+    // Share of the portfolio these figures speak for. Funds, deposits, EPF and PPF have no daily
+    // prices here, so they are left out instead of counting as holdings that never move.
+    const coverage = Object.keys(tickerReturnsMap).reduce((sum, t) => sum + (weights[t] || 0), 0);
+    if (coverage <= 0) return null;
 
     const allDatesSet = new Set<string>();
     Object.values(tickerReturnsMap).forEach((dm) => Object.keys(dm).forEach((d) => allDatesSet.add(d)));
@@ -409,7 +367,7 @@ export function PortfolioAnalytics({
       }
       
       if (totalWeight > 0) {
-        portfolioReturns.push(portReturn);
+        portfolioReturns.push(portReturn / coverage);
         portfolioDates.push(date);
       }
     }
@@ -465,7 +423,7 @@ export function PortfolioAnalytics({
       sharpe = (annualizedReturn - riskFreeRate) / vol;
     }
 
-    return { volatility: vol * 100, beta, sharpe };
+    return { volatility: vol * 100, beta, sharpe, coveragePct: coverage * 100 };
   }, [history, apiTickers, investments, totalValue, getDisplayValues, toYahooTicker]);
 
   // Insights
@@ -487,7 +445,7 @@ export function PortfolioAnalytics({
 
     if (riskMetrics.largestSector && riskMetrics.largestSector.name !== "Unclassified" && riskMetrics.largestSector.pct > 40) {
       list.push({
-        text: `Heavy exposure to ${riskMetrics.largestSector.name} (${riskMetrics.largestSector.pct.toFixed(1)}%).`,
+        text: `${riskMetrics.largestSector.name} makes up ${riskMetrics.largestSector.pct.toFixed(1)}% of your shares.`,
         type: "warning",
       });
     }
@@ -509,10 +467,10 @@ export function PortfolioAnalytics({
 
     if (portfolioRiskMetrics) {
       if (portfolioRiskMetrics.sharpe !== null && portfolioRiskMetrics.sharpe > 1) {
-        list.push({ text: `Strong risk-adjusted performance (Sharpe Ratio: ${portfolioRiskMetrics.sharpe.toFixed(2)}).`, type: "success" });
+        list.push({ text: `Your shares did well for the risk taken (Sharpe Ratio: ${portfolioRiskMetrics.sharpe.toFixed(2)}).`, type: "success" });
       }
       if (portfolioRiskMetrics.volatility > 25) {
-        list.push({ text: `High portfolio volatility at ${portfolioRiskMetrics.volatility.toFixed(1)}%. Consider risk management.`, type: "warning" });
+        list.push({ text: `Your shares move a lot: volatility is ${portfolioRiskMetrics.volatility.toFixed(1)}%.`, type: "warning" });
       }
     }
 
@@ -529,12 +487,13 @@ export function PortfolioAnalytics({
   const CustomTooltip = ({ active, payload }: any) => {
     if (!active || !payload?.length) return null;
     const { name, value } = payload[0];
+    const pct = payload[0].payload?.pct ?? 0;
     return (
       <div className="glass-card rounded-lg px-3 py-2 shadow-xl text-xs">
         <p className="font-medium">{name}</p>
         <p className="text-muted-foreground">{formatCurrency(value, displayCurrency)}</p>
         <p className="text-primary font-semibold">
-          {totalValue > 0 ? ((value / totalValue) * 100).toFixed(1) : "0.0"}%
+          {pct.toFixed(1)}%
         </p>
       </div>
     );
@@ -631,7 +590,7 @@ export function PortfolioAnalytics({
                     <Tooltip content={<CustomTooltip />} />
                   </PieChart>
                 </ResponsiveContainer>
-                <div className="space-y-2 mt-4 max-h-48 overflow-y-auto">
+                <div className="space-y-2 mt-4">
                   {sectorAllocation.map((item, i) => (
                     <div key={i} className="flex items-center justify-between text-sm">
                       <div className="flex items-center gap-2">
@@ -681,7 +640,7 @@ export function PortfolioAnalytics({
                     <Tooltip content={<CustomTooltip />} />
                   </PieChart>
                 </ResponsiveContainer>
-                <div className="space-y-2 mt-4 max-h-48 overflow-y-auto">
+                <div className="space-y-2 mt-4">
                   {mfCategoryAllocation.map((item, i) => (
                     <div key={i} className="flex items-center justify-between text-sm">
                       <div className="flex items-center gap-2">
@@ -738,6 +697,12 @@ export function PortfolioAnalytics({
           ) : (
             <p className="text-sm text-muted-foreground">Not enough data to calculate risk metrics</p>
           )}
+          {portfolioRiskMetrics && portfolioRiskMetrics.coveragePct < 99 && (
+            <p className="mt-4 text-sm text-muted-foreground">
+              Worked out from your shares, which are {portfolioRiskMetrics.coveragePct.toFixed(0)}% of your investments.
+              Funds, deposits and other holdings have no daily prices here.
+            </p>
+          )}
         </div>
       </TabsContent>
 
@@ -757,7 +722,7 @@ export function PortfolioAnalytics({
               <div className="p-4 rounded-lg border-2 border-primary bg-primary/10">
                 <div className="text-sm text-primary font-medium mb-1">Portfolio XIRR</div>
                 <div className={`text-2xl font-bold ${portfolioXirr !== null && portfolioXirr > 0 ? "text-primary" : portfolioXirr !== null && portfolioXirr < 0 ? "text-destructive" : "text-foreground"}`}>
-                  {portfolioXirr !== null ? `+${portfolioXirr.toFixed(1)}%` : "N/A"}
+                  {formatPct(portfolioXirr)}
                 </div>
               </div>
 
@@ -766,7 +731,7 @@ export function PortfolioAnalytics({
                 <div className="p-4 rounded-lg border-2 border-secondary bg-secondary/10">
                   <div className="text-sm text-secondary-foreground/80 font-medium mb-1">S&P 500 (1Y)</div>
                   <div className={`text-2xl font-bold ${benchmarkReturns["^GSPC"].returnPct > 0 ? "text-primary" : "text-destructive"}`}>
-                    +{benchmarkReturns["^GSPC"].returnPct.toFixed(1)}%
+                    {formatPct(benchmarkReturns["^GSPC"].returnPct)}
                   </div>
                 </div>
               )}
@@ -776,7 +741,7 @@ export function PortfolioAnalytics({
                 <div className="p-4 rounded-lg border-2 border-secondary bg-secondary/10">
                   <div className="text-sm text-secondary-foreground/80 font-medium mb-1">Nifty 50 (1Y)</div>
                   <div className={`text-2xl font-bold ${benchmarkReturns["^NSEI"].returnPct > 0 ? "text-primary" : "text-destructive"}`}>
-                    +{benchmarkReturns["^NSEI"].returnPct.toFixed(1)}%
+                    {formatPct(benchmarkReturns["^NSEI"].returnPct)}
                   </div>
                 </div>
               )}

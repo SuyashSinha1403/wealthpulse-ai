@@ -7,7 +7,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { Tiffin, type TiffinTier } from "@/components/Tiffin";
 import { formatCurrency } from "@/lib/formatCurrency";
 import { formatCompactCurrency } from "@/lib/formatCompactCurrency";
-import { calculateXirr } from "@/lib/xirr";
+import { yearlyReturn } from "@/lib/portfolioReturn";
 import { fetchAllRows } from "@/lib/fetchAllRows";
 import { incomeByMonth, regularIncomeIn, totalIncomeIn } from "@/lib/income";
 import { AiInsights } from "@/components/AiInsights";
@@ -29,6 +29,7 @@ import {
   LabelList,
   Legend,
 } from "recharts";
+import { afterFailure, PageLoad, type LoadState } from "@/components/PageLoad";
 
 const DonutTooltip = ({ active, payload, total, currency }: any) => {
   if (!active || !payload?.length) return null;
@@ -118,6 +119,8 @@ const HealthRow = ({ title, value, valueColor, formula, subtitle }: HealthRowPro
 };
 
 const Dashboard = () => {
+  const [loadState, setLoadState] = useState<LoadState>("loading");
+  const [attempt, setAttempt] = useState(0);
   const { user, loading } = useAuth();
   const navigate = useNavigate();
   const { baseCurrency } = useBaseCurrency();
@@ -158,6 +161,7 @@ const Dashboard = () => {
 
       if (authError) {
         toast.error(authError.message || "Failed to verify current user");
+        setLoadState(afterFailure);
         return;
       }
       if (!authUser) {
@@ -176,7 +180,7 @@ const Dashboard = () => {
         fetchAllRows((from, to) =>
           supabase
             .from("investments")
-            .select("id, asset_class, asset_name, ticker_symbol, current_value, base_currency_value, invested_value")
+            .select("id, asset_class, asset_name, ticker_symbol, current_value, base_currency_value, invested_value, fx_rate")
             .eq("user_id", authUser.id)
             .order("id")
             .range(from, to)
@@ -234,6 +238,7 @@ const Dashboard = () => {
       const anyError = invRes.error || bankRes.error || expRes.error || liabRes.error || bankTxRes.error || incRes.error || invTxRes.error;
       if (anyError) {
         toast.error(anyError.message || "Failed to load dashboard data");
+        setLoadState(afterFailure);
         return;
       }
 
@@ -271,6 +276,7 @@ const Dashboard = () => {
       if (cancelled) return;
 
       setStats({ investments, bankBalance, expenses, liabilities });
+      setLoadState("ready");
       setLastMonthExpenses(lastMonthExpTotal);
 
       // Compute average monthly expenses across all months with expense data
@@ -369,24 +375,11 @@ const Dashboard = () => {
       // Portfolio XIRR
       setPortfolioReturn(null);
       const invTxList = invTxRes.data || [];
-      const cashflows: { date: Date; amount: number }[] = [];
-      for (const tx of invTxList) {
-        const date = new Date(tx.transaction_date);
-        const fx = Number(tx.fx_rate_at_purchase ?? 1);
-        const baseAmt = Number(tx.buy_price || 0) * Number(tx.quantity || 0) * (Number.isFinite(fx) ? fx : 1);
-        if (!Number.isFinite(baseAmt) || baseAmt === 0) continue;
-        const t = String(tx.transaction_type || "buy").toLowerCase();
-        const signed = t.includes("sell") ? baseAmt : -baseAmt;
-        cashflows.push({ date, amount: signed });
-      }
-      // Only holdings with a purchase record have a cost here. Counting the value of the others
-      // (EPF, PPF, deposits) without their cost would make the return look far too high.
-      const withPurchases = new Set(invTxList.map((tx) => tx.investment_id));
-      const trackedValue = invList
-        .filter((i) => withPurchases.has(i.id))
-        .reduce((s, i) => s + Number(i.base_currency_value ?? i.current_value ?? 0), 0);
-      if (trackedValue > 0) cashflows.push({ date: now, amount: trackedValue });
-      const xirrPct = calculateXirr(cashflows);
+      const xirrPct = yearlyReturn(
+        invTxList,
+        invList.map((i) => ({ id: i.id, value: Number(i.base_currency_value ?? i.current_value ?? 0), fxRate: i.fx_rate })),
+        now
+      );
       if (xirrPct !== null) setPortfolioReturn(xirrPct);
 
       // Net Worth Trend
@@ -437,9 +430,9 @@ const Dashboard = () => {
       if (!cancelled) setCashFlowTrend(cfTrend);
     };
 
-    fetchData();
+    fetchData().catch(() => { if (!cancelled) setLoadState(afterFailure); });
     return () => { cancelled = true; };
-  }, [loading, user]);
+  }, [loading, user, attempt]);
 
   const netWorth = useMemo(() => stats.investments + stats.bankBalance - stats.liabilities, [stats]);
   const monthlySavings = useMemo(() => monthlyIncome - stats.expenses, [monthlyIncome, stats.expenses]);
@@ -578,6 +571,10 @@ const Dashboard = () => {
       </div>
     );
   };
+
+  if (loadState !== "ready") {
+    return <PageLoad title="Dashboard" state={loadState} onRetry={() => { setLoadState("loading"); setAttempt((n) => n + 1); }} />;
+  }
 
   return (
     <div className="space-y-5 sm:space-y-6">

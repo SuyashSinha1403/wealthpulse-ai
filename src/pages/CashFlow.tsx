@@ -26,6 +26,7 @@ import { AiInsightsSection } from "@/components/AiInsightsSection";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { saveErrorMessage } from "@/lib/saveError";
+import { afterFailure, PageLoad, type LoadState } from "@/components/PageLoad";
 
 const INCOME_SOURCES = ["Salary", "Freelance", "Business", "Dividends", "Interest", "Other"];
 const FREQUENCIES = ["Monthly", "Quarterly", "Yearly", "One-time"];
@@ -50,6 +51,7 @@ interface ExpenseSummary {
 }
 
 const CashFlow = () => {
+  const [loadState, setLoadState] = useState<LoadState>("loading");
   const { user, loading } = useAuth();
   const { baseCurrency } = useBaseCurrency();
   const { fetchRates, getRate } = useExchangeRates();
@@ -90,6 +92,7 @@ const CashFlow = () => {
     if (authError) {
       console.error("Cash flow auth lookup failed", authError);
       toast.error(authError.message || "Failed to verify current user");
+      setLoadState(afterFailure);
       return;
     }
 
@@ -119,16 +122,18 @@ const CashFlow = () => {
     if (anyError) {
       console.error("Cash flow query failed", anyError);
       toast.error(anyError.message || "Failed to load cash flow data");
+      setLoadState(afterFailure);
       return;
     }
 
     setIncomeEntries((incRes.data as IncomeEntry[]) || []);
     setExpenses((expRes.data as ExpenseSummary[]) || []);
+    setLoadState("ready");
   }, [loading]);
 
   useEffect(() => {
     if (loading || !user) return;
-    fetchData();
+    fetchData().catch(() => setLoadState(afterFailure));
   }, [fetchData, loading, user]);
 
   const resetForm = () => {
@@ -282,6 +287,10 @@ const CashFlow = () => {
   })() : null;
 
   const chartHeight = isMobile ? 220 : 280;
+
+  if (loadState !== "ready") {
+    return <PageLoad title="Cash Flow" state={loadState} onRetry={() => { setLoadState("loading"); fetchData().catch(() => setLoadState(afterFailure)); }} />;
+  }
 
   return (
     <div className="space-y-5 sm:space-y-6 animate-fade-in max-w-7xl mx-auto">

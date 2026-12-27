@@ -1,3 +1,6 @@
 {
-  "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
+  "rewrites": [
+    { "source": "/api/fund/:code(\\d+)", "destination": "https://api.mfapi.in/mf/:code/latest" },
+    { "source": "/(.*)", "destination": "/index.html" }
+  ]
 }

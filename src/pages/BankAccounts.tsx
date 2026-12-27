@@ -16,6 +16,7 @@ import { CirclePlus, Pencil, Plus, Trash2, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import { AiInsightsSection } from "@/components/AiInsightsSection";
 import { saveErrorMessage } from "@/lib/saveError";
+import { afterFailure, PageLoad, type LoadState } from "@/components/PageLoad";
 
 interface BankAccount {
   id: string; bank_name: string; account_type: string; balance: number; notes: string | null;
@@ -25,6 +26,7 @@ interface BankAccount {
 const ACCOUNT_TYPES = ["Savings", "Current", "Salary", "Fixed Deposit", "Recurring Deposit", "NRI", "Wallet", "Cash", "Other"];
 
 const BankAccounts = () => {
+  const [loadState, setLoadState] = useState<LoadState>("loading");
   const { user, loading } = useAuth();
   const { baseCurrency } = useBaseCurrency();
   const { fetchRates, getRate } = useExchangeRates();
@@ -45,6 +47,7 @@ const BankAccounts = () => {
     if (authError) {
       console.error("Bank accounts auth lookup failed", authError);
       toast.error(authError.message || "Failed to verify current user");
+      setLoadState(afterFailure);
       return;
     }
 
@@ -59,11 +62,13 @@ const BankAccounts = () => {
     if (error) {
       console.error("Bank accounts query failed", error);
       toast.error(error.message || "Failed to load bank accounts");
+      setLoadState(afterFailure);
       return;
     }
 
     const accts = (data as BankAccount[]) || [];
     setAccounts(accts);
+    setLoadState("ready");
 
     // Fetch FX rates for non-base currencies
     const pairs = accts.filter(a => a.currency !== baseCurrency).map(a => ({ from: a.currency, to: baseCurrency }));
@@ -72,7 +77,7 @@ const BankAccounts = () => {
 
   useEffect(() => {
     if (loading || !user) return;
-    fetchAccounts();
+    fetchAccounts().catch(() => setLoadState(afterFailure));
   }, [baseCurrency, loading, user]);
 
   const resetForm = () => { setForm({ bank_name: "", account_type: "Savings", balance: "", notes: "", currency: baseCurrency }); setEditing(null); };
@@ -149,6 +154,10 @@ const BankAccounts = () => {
     if (!rate) return null;
     return `${form.currency} ${Number(form.balance).toLocaleString()} = ${formatCurrency(Number(form.balance) * rate, baseCurrency)} @ ${rate.toFixed(4)}`;
   })() : null;
+
+  if (loadState !== "ready") {
+    return <PageLoad title="Bank Accounts" state={loadState} onRetry={() => { setLoadState("loading"); fetchAccounts().catch(() => setLoadState(afterFailure)); }} />;
+  }
 
   return (
     <div className="space-y-6 animate-fade-in">

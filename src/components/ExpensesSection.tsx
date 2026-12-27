@@ -53,12 +53,15 @@ export function ExpensesSection({ onExpenseChange }: ExpensesSectionProps) {
     currency: "INR" as string, bank_account_id: "" as string,
   });
 
+  const [loaded, setLoaded] = useState(false);
+
   const fetchExpenses = async () => {
     if (!user) return;
     const { data } = await fetchAllRows((from, to) =>
       supabase.from("expenses").select("*").eq("user_id", user.id).order("date", { ascending: false }).order("id").range(from, to)
     );
     setExpenses((data as Expense[]) || []);
+    setLoaded(true);
   };
 
   const fetchBankAccounts = async () => {
@@ -336,7 +339,7 @@ export function ExpensesSection({ onExpenseChange }: ExpensesSectionProps) {
         <div className="glass-card rounded-xl p-5 sm:p-7">
           <div className="text-center py-12 text-muted-foreground">
             <Receipt className="h-12 w-12 mx-auto mb-3 opacity-20" />
-            <p className="text-sm">No {tab.toLowerCase()} expenses yet</p>
+            <p className="text-sm">{loaded ? `No ${tab.toLowerCase()} expenses yet` : "Loading your expenses…"}</p>
           </div>
         </div>
       )}

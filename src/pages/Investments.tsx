@@ -9,7 +9,7 @@ import { useMutualFundNavs } from "@/hooks/useMutualFundNavs";
 import { useExchangeRates } from "@/hooks/useExchangeRates";
 import { useBaseCurrency, SUPPORTED_CURRENCIES } from "@/hooks/useBaseCurrency";
 import { formatCurrency } from "@/lib/formatCurrency";
-import { calculateXirr } from "@/lib/xirr";
+import { formatPct, yearlyReturn } from "@/lib/portfolioReturn";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -23,6 +23,7 @@ import { ImportInvestmentsDialog } from "@/components/ImportInvestmentsDialog";
 import { PortfolioAnalytics } from "@/components/PortfolioAnalytics";
 import { AiInsightsSection } from "@/components/AiInsightsSection";
 import { saveErrorMessage } from "@/lib/saveError";
+import { afterFailure, PageLoad, type LoadState } from "@/components/PageLoad";
 
 const MUTUAL_FUND_CLASSES = ["Mutual Funds", "Global Funds"];
 const API_CONNECTED_ASSET_CLASSES = ["US Stocks", "Indian Stocks", "Crypto", "Commodities", ...MUTUAL_FUND_CLASSES];
@@ -230,6 +231,7 @@ const emptyForm: FormState = {
 };
 
 const Investments = () => {
+  const [loadState, setLoadState] = useState<LoadState>("loading");
   const { user, loading } = useAuth();
   const isMobile = useIsMobile();
   const { baseCurrency } = useBaseCurrency();
@@ -281,6 +283,7 @@ const Investments = () => {
     if (authError) {
       console.error("Investments auth lookup failed", authError);
       toast.error(authError.message || "Failed to verify current user");
+      setLoadState(afterFailure);
       return;
     }
 
@@ -311,16 +314,18 @@ const Investments = () => {
     if (anyError) {
       console.error("Investments query failed", anyError);
       toast.error(anyError.message || "Failed to load investments");
+      setLoadState(afterFailure);
       return;
     }
 
     setInvestments((invRes.data as Investment[]) || []);
     setTransactions((txRes.data as Transaction[]) || []);
+    setLoadState("ready");
   }, [loading]);
 
   useEffect(() => {
     if (loading || !user) return;
-    fetchInvestments();
+    fetchInvestments().catch(() => setLoadState(afterFailure));
   }, [fetchInvestments, loading, user]);
 
   // Helper: fetch historical FX rate for a specific date
@@ -339,6 +344,10 @@ const Investments = () => {
     return getRate(from, to);
   }, [getRate]);
 
+  // A purchase with no saved rate uses today's rate until its own is filled in, never one to one.
+  const purchaseRate = (tx: Transaction) =>
+    Number(tx.fx_rate_at_purchase) || (tx.currency === baseCurrency ? 1 : getRate(tx.currency, baseCurrency) || Number(investments.find((i) => i.id === tx.investment_id)?.fx_rate) || 0);
+
   // Build aggregated holdings from transactions for API-connected assets
   const aggregatedHoldings = useMemo(() => {
     const map = new Map<string, AggregatedHolding>();
@@ -349,7 +358,7 @@ const Investments = () => {
       if (existing) {
         existing.totalQty += Number(tx.quantity);
         existing.totalInvestedValue += Number(tx.quantity) * Number(tx.buy_price);
-        existing.totalInvestedBase += Number(tx.quantity) * Number(tx.buy_price) * (Number(tx.fx_rate_at_purchase) || 1);
+        existing.totalInvestedBase += Number(tx.quantity) * Number(tx.buy_price) * purchaseRate(tx);
         existing.transactions.push(tx);
       } else {
         const qty = Number(tx.quantity);
@@ -363,7 +372,7 @@ const Investments = () => {
           totalQty: qty,
           weightedAvgPrice: price, // will recalc below
           totalInvestedValue: qty * price,
-          totalInvestedBase: qty * price * (Number(tx.fx_rate_at_purchase) || 1),
+          totalInvestedBase: qty * price * purchaseRate(tx),
           transactions: [tx],
         });
       }
@@ -375,7 +384,8 @@ const Investments = () => {
     }
     
     return map;
-  }, [transactions]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [transactions, investments, rates, baseCurrency]);
 
   // Backfill transactions missing fx_rate_at_purchase
   useEffect(() => {
@@ -861,7 +871,7 @@ const Investments = () => {
 
     // Manual assets
     const investedNative = Number(inv.invested_value);
-    const currentNative = Number(inv.current_value);
+    const currentNative = Number(inv.current_value ?? inv.invested_value);
     const investedBase = investedNative * currentFxToBase;
     const currentBase = currentNative * currentFxToBase;
     const investedDisplay = toDisplay(investedNative, investedBase, inv.currency);
@@ -884,6 +894,13 @@ const Investments = () => {
 
   const totalDisplay = investments.reduce((s, i) => s + getDisplayValues(i).currentValue, 0);
   const totalInvested = investments.reduce((s, i) => s + getDisplayValues(i).investedValue, 0);
+  const portfolioXirr = yearlyReturn(
+    transactions,
+    investments.map((i) => {
+      const v = getDisplayValues(i);
+      return { id: i.id, value: v.baseCurrencyValue, fxRate: v.fxRate };
+    })
+  );
 
   const apiAssetSelected = isApiClass(form.asset_class);
 
@@ -985,6 +1002,10 @@ const Investments = () => {
       setFormHistoricalFx(null);
     }
   }, [form.currency]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (loadState !== "ready") {
+    return <PageLoad title="Investments" state={loadState} onRetry={() => { setLoadState("loading"); fetchInvestments().catch(() => setLoadState(afterFailure)); }} />;
+  }
 
   return (
     <div className="space-y-6 animate-fade-in">
@@ -1230,55 +1251,13 @@ const Investments = () => {
           <div className="font-display text-2xl font-bold leading-tight">{formatCurrency(totalDisplay, displayCurrency)}</div>
         </div>
         <div className="glass-card rounded-xl p-3 sm:p-4 cursor-pointer select-none col-span-2 sm:col-span-1" onClick={() => setShowXirr((v) => !v)}>
-          <div className="text-sm text-muted-foreground">{showXirr ? "XIRR" : "Returns"}</div>
+          <div className="text-sm text-muted-foreground">{showXirr ? "Yearly return (XIRR)" : "Returns"}</div>
           {(() => {
               if (showXirr) {
-                // Build cashflows in displayCurrency terms
-                const cashflows: { date: Date; amount: number }[] = [];
-
-                const baseToDisplay =
-                  displayCurrency === baseCurrency ? 1 : getRate(baseCurrency, displayCurrency);
-
-                const txAmountToDisplay = (tx: Transaction, nativeAmt: number) => {
-                  if (displayCurrency === tx.currency) return nativeAmt;
-
-                  // Convert native -> base (prefer stored historical FX)
-                  const fxToBase =
-                    tx.currency === baseCurrency
-                      ? 1
-                      : Number(tx.fx_rate_at_purchase) || getRate(tx.currency, baseCurrency) || 0;
-
-                  const baseAmt = fxToBase ? nativeAmt * fxToBase : 0;
-
-                  if (displayCurrency === baseCurrency) return baseAmt;
-                  if (!baseToDisplay) return 0;
-
-                  return baseAmt * baseToDisplay;
-                };
-
-                for (const tx of transactions) {
-                  const native = tx.quantity * tx.buy_price;
-                  const amt = txAmountToDisplay(tx, native);
-
-                  if (tx.transaction_type === "buy") {
-                    cashflows.push({ date: new Date(tx.transaction_date), amount: -amt });
-                  } else if (tx.transaction_type === "sell") {
-                    cashflows.push({ date: new Date(tx.transaction_date), amount: amt });
-                  }
-                }
-              if (cashflows.length === 0 || totalDisplay <= 0) {
-                return (
-                  <p className="text-xl font-bold text-muted-foreground">
-                    N/A
-                    <span className="text-xs text-muted-foreground ml-2">tap to toggle</span>
-                  </p>
-                );
-              }
-              cashflows.push({ date: new Date(), amount: totalDisplay });
-              const xirr = calculateXirr(cashflows);
               return (
-                <p className={`text-xl font-bold ${xirr !== null && xirr >= 0 ? "text-primary" : "text-destructive"}`}>
-                  {xirr !== null ? `${xirr >= 0 ? "+" : ""}${xirr.toFixed(2)}%` : "N/A"}
+                <p className={`text-xl font-bold ${portfolioXirr === null ? "text-muted-foreground" : portfolioXirr >= 0 ? "text-primary" : "text-destructive"}`}>
+                  {formatPct(portfolioXirr, 2)}
+                  {displayCurrency !== baseCurrency && <span className="text-xs text-muted-foreground ml-2">in {baseCurrency}</span>}
                   <span className="text-xs text-muted-foreground ml-2">tap to toggle</span>
                 </p>
               );
@@ -1298,12 +1277,12 @@ const Investments = () => {
       {/* Portfolio Analytics */}
       <PortfolioAnalytics
         investments={investments}
-        transactions={transactions}
         displayCurrency={displayCurrency}
         baseCurrency={baseCurrency}
         getDisplayValues={getDisplayValues}
         toYahooTicker={toYahooTicker}
         mfPrices={mfPrices}
+        portfolioXirr={portfolioXirr}
       />
 
       {/* Asset Class Tabs */}
@@ -1472,7 +1451,7 @@ const Investments = () => {
                                 {txList.length === 0 ? (
                                   <p className="text-xs text-muted-foreground">No transaction records.</p>
                                 ) : txList.map((tx) => {
-                                  const txInvestedBase = Number(tx.quantity) * Number(tx.buy_price) * (Number(tx.fx_rate_at_purchase) || 1);
+                                  const txInvestedBase = Number(tx.quantity) * Number(tx.buy_price) * purchaseRate(tx);
                                   return (
                                     <div key={tx.id} className="flex items-center justify-between py-1.5 border-b border-border/20 last:border-0">
                                       <div>
@@ -1584,7 +1563,7 @@ const Investments = () => {
                                             </thead>
                                             <tbody>
                                               {txList.map((tx) => {
-                                                const txInvestedBase = Number(tx.quantity) * Number(tx.buy_price) * (Number(tx.fx_rate_at_purchase) || 1);
+                                                const txInvestedBase = Number(tx.quantity) * Number(tx.buy_price) * purchaseRate(tx);
                                                 return (
                                                   <tr key={tx.id} className="border-b border-border/20 group/tx hover:bg-muted/40">
                                                     <td className="py-1.5 pr-3 text-muted-foreground">{tx.transaction_date}</td>

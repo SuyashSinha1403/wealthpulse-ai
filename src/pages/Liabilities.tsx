@@ -27,6 +27,7 @@ import { CalendarIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { Database } from "@/integrations/supabase/types";
 import { saveErrorMessage } from "@/lib/saveError";
+import { afterFailure, PageLoad, type LoadState } from "@/components/PageLoad";
 
 const LOAN_TYPES = ["Home Loan", "Car Loan", "Personal Loan", "Education Loan", "Other"];
 const REVOLVING_CREDIT_TYPES = ["Credit Card", "Overdraft", "Line of Credit"];
@@ -43,6 +44,7 @@ type LiabilityRow = Database["public"]["Tables"]["liabilities"]["Row"];
 type LiabilityInsert = Database["public"]["Tables"]["liabilities"]["Insert"];
 
 const Liabilities = () => {
+  const [loadState, setLoadState] = useState<LoadState>("loading");
   const { user, loading } = useAuth();
   const { baseCurrency } = useBaseCurrency();
   const { fetchRates, getRate } = useExchangeRates();
@@ -72,6 +74,7 @@ const Liabilities = () => {
     if (authError) {
       console.error("Liabilities auth lookup failed", authError);
       toast.error(authError.message || "Failed to verify current user");
+      setLoadState(afterFailure);
       return;
     }
 
@@ -86,6 +89,7 @@ const Liabilities = () => {
     if (error) {
       console.error("Liabilities query failed", error);
       toast.error(error.message || "Failed to load liabilities");
+      setLoadState(afterFailure);
       return;
     }
 
@@ -99,13 +103,14 @@ const Liabilities = () => {
       min_payment_percent: Number(d.min_payment_percent || 5),
     })) as Liability[];
     setItems(liabs);
+    setLoadState("ready");
     const pairs = liabs.filter(l => l.currency !== baseCurrency).map(l => ({ from: l.currency, to: baseCurrency }));
     if (pairs.length > 0) fetchRates(pairs);
   };
 
   useEffect(() => {
     if (loading || !user) return;
-    fetchData();
+    fetchData().catch(() => setLoadState(afterFailure));
   }, [baseCurrency, loading, user]);
 
   const resetForm = () => {
@@ -206,6 +211,10 @@ const Liabilities = () => {
     if (!rate) return null;
     return `${form.currency} ${Number(form.outstanding_amount).toLocaleString()} = ${formatCurrency(Number(form.outstanding_amount) * rate, baseCurrency)} @ ${rate.toFixed(4)}`;
   })() : null;
+
+  if (loadState !== "ready") {
+    return <PageLoad title="Debt Management" state={loadState} onRetry={() => { setLoadState("loading"); fetchData().catch(() => setLoadState(afterFailure)); }} />;
+  }
 
   return (
     <div className="space-y-5 animate-fade-in">
