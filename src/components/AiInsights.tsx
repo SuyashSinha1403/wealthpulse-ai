@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL, supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/integrations/supabase/client";
+import { callServerFunction } from "@/lib/serverFunctions";
 import { AlertTriangle, CheckCircle2, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
@@ -70,13 +71,9 @@ export const AiInsights = ({ financialData, currency, context = "dashboard" }: A
         throw new Error("Please sign in again to generate insights");
       }
 
-      const response = await fetch(`${SUPABASE_URL}/functions/v1/financial-insights`, {
+      const response = await callServerFunction("financial-insights", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          apikey: SUPABASE_PUBLISHABLE_KEY,
-          Authorization: `Bearer ${accessToken}`,
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ financialData, context, currency }),
       });
 

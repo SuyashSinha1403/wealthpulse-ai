@@ -4,6 +4,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useBaseCurrency } from "@/hooks/useBaseCurrency";
 import { formatCurrency } from "@/lib/formatCurrency";
+import { fetchAllRows } from "@/lib/fetchAllRows";
+import { regularIncomeIn } from "@/lib/income";
 import { isRevolvingCredit, getCreditUtilization, getCreditUtilizationLabel, getLoanStatus } from "@/lib/loanCalculations";
 import type { Liability } from "@/pages/Liabilities";
 
@@ -21,20 +23,15 @@ export function DebtHealthMetrics({ loans, totalMonthlyEMI, totalOutstanding }: 
   useEffect(() => {
     if (!user) return;
     const fetchIncome = async () => {
-      const { data } = await supabase
-        .from("income_entries")
-        .select("base_currency_value, frequency")
-        .eq("user_id", user.id);
-      const total = (data || []).reduce((sum, e: any) => {
-        const amt = Number(e.base_currency_value || 0);
-        switch (e.frequency) {
-          case "Quarterly": return sum + amt / 3;
-          case "Yearly": return sum + amt / 12;
-          case "One-time": return sum;
-          default: return sum + amt;
-        }
-      }, 0);
-      setMonthlyIncome(total);
+      const { data } = await fetchAllRows((from, to) =>
+        supabase
+          .from("income_entries")
+          .select("source_name, base_currency_value, frequency, date_received, notes")
+          .eq("user_id", user.id)
+          .order("id")
+          .range(from, to)
+      );
+      setMonthlyIncome(regularIncomeIn(data, new Date()));
     };
     fetchIncome();
   }, [user]);

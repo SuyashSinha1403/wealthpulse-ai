@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Upload, FileSpreadsheet, AlertCircle, CheckCircle2, X, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchCurrentRate } from "@/lib/serverFunctions";
 import * as XLSX from "xlsx";
 
 interface ImportRow {
@@ -226,7 +227,9 @@ export function ImportLiabilitiesDialog({
       setImportProgress(i + 1);
       try {
         const currency = row.currency || baseCurrency;
-        const fxRate = currency !== baseCurrency ? getRate(currency, baseCurrency) : 1;
+        const fxRate = currency !== baseCurrency
+          ? getRate(currency, baseCurrency) || (await fetchCurrentRate(currency, baseCurrency))
+          : 1;
         if (currency !== baseCurrency && !fxRate) {
           throw new Error(`Missing FX rate for ${currency} to ${baseCurrency}`);
         }

@@ -1,9 +1,12 @@
 import { useEffect, useState, useMemo, useCallback } from "react";
-import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL, supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useBaseCurrency, SUPPORTED_CURRENCIES } from "@/hooks/useBaseCurrency";
 import { useExchangeRates } from "@/hooks/useExchangeRates";
 import { formatCurrency } from "@/lib/formatCurrency";
+import { fetchAllRows } from "@/lib/fetchAllRows";
+import { incomeByMonth } from "@/lib/income";
+import { fetchCurrentRate, noRateMessage } from "@/lib/serverFunctions";
 import { StatCard } from "@/components/StatCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -45,15 +48,6 @@ interface ExpenseSummary {
   category: string;
 }
 
-function toMonthlyEquivalent(amount: number, frequency: string): number {
-  switch (frequency) {
-    case "Quarterly": return amount / 3;
-    case "Yearly": return amount / 12;
-    case "One-time": return 0;
-    default: return amount;
-  }
-}
-
 const CashFlow = () => {
   const { user, loading } = useAuth();
   const { baseCurrency } = useBaseCurrency();
@@ -92,9 +86,6 @@ const CashFlow = () => {
       error: authError,
     } = await supabase.auth.getUser();
 
-    console.log("Current user:", authUser?.id);
-    console.log("AUTH USER UUID:", authUser?.id);
-
     if (authError) {
       console.error("Cash flow auth lookup failed", authError);
       toast.error(authError.message || "Failed to verify current user");
@@ -104,31 +95,24 @@ const CashFlow = () => {
     if (!authUser) return;
 
     const [incRes, expRes] = await Promise.all([
-      (async () => {
-        console.log("Querying income_entries for:", authUser?.id);
-        const result = await supabase
+      fetchAllRows((from, to) =>
+        supabase
           .from("income_entries")
           .select("*")
           .eq("user_id", authUser.id)
-          .order("date_received", { ascending: false });
-        console.log("Income entry rows:", result.data?.length ?? 0, result.error ?? null);
-        return result;
-      })(),
-      (async () => {
-        console.log("Querying expenses for:", authUser?.id);
-        const result = await supabase
+          .order("date_received", { ascending: false })
+          .order("id")
+          .range(from, to)
+      ),
+      fetchAllRows((from, to) =>
+        supabase
           .from("expenses")
           .select("amount, base_currency_value, date, category")
-          .eq("user_id", authUser.id);
-        console.log("Expense rows:", result.data?.length ?? 0, result.error ?? null);
-        return result;
-      })(),
+          .eq("user_id", authUser.id)
+          .order("id")
+          .range(from, to)
+      ),
     ]);
-
-    console.log("Cash flow query result:", {
-      incomeEntries: incRes.data,
-      expenses: expRes.data,
-    });
 
     const anyError = incRes.error || expRes.error;
     if (anyError) {
@@ -156,17 +140,8 @@ const CashFlow = () => {
     if (!user) return;
 
     const amount = Number(form.amount);
-    let fxRate = 1;
-    if (form.currency !== baseCurrency) {
-      try {
-        const url = `${SUPABASE_URL}/functions/v1/exchange-rate?pairs=${form.currency}-${baseCurrency}`;
-        const res = await fetch(url, { headers: { apikey: SUPABASE_PUBLISHABLE_KEY } });
-        const json = await res.json();
-        fxRate = json.data?.[`${form.currency}-${baseCurrency}`]?.rate || getRate(form.currency, baseCurrency) || 1;
-      } catch {
-        fxRate = getRate(form.currency, baseCurrency) || 1;
-      }
-    }
+    const fxRate = (await fetchCurrentRate(form.currency, baseCurrency)) || getRate(form.currency, baseCurrency);
+    if (!fxRate) { toast.error(noRateMessage(form.currency, baseCurrency)); return; }
     const baseValue = amount * fxRate;
 
     const payload = {
@@ -228,12 +203,13 @@ const CashFlow = () => {
     [range, customStart, customEnd]
   );
 
-  const filteredIncome = useMemo(() => {
-    return incomeEntries.filter(e => {
-      const d = new Date(e.date_received);
-      return d >= rangeStart && d <= rangeEnd;
-    });
-  }, [incomeEntries, rangeStart, rangeEnd]);
+  // Income laid out month by month, so a salary entered once counts every month it's paid
+  const incomeMonths = useMemo(() => incomeByMonth(incomeEntries), [incomeEntries]);
+
+  const filteredIncome = useMemo(
+    () => incomeMonths.filter(({ date }) => date >= rangeStart && date <= rangeEnd),
+    [incomeMonths, rangeStart, rangeEnd]
+  );
 
   const filteredExpenses = useMemo(() => {
     return expenses.filter(e => {
@@ -243,7 +219,7 @@ const CashFlow = () => {
   }, [expenses, rangeStart, rangeEnd]);
 
   const totalIncome = useMemo(() => {
-    return filteredIncome.reduce((s, e) => s + toMonthlyEquivalent(Number(e.base_currency_value), e.frequency), 0);
+    return filteredIncome.reduce((s, i) => s + i.amount, 0);
   }, [filteredIncome]);
 
   const totalExpenses = useMemo(() => {
@@ -274,12 +250,9 @@ const CashFlow = () => {
     }
 
     return months.map(m => {
-      const inc = incomeEntries
-        .filter(e => {
-          const d = new Date(e.date_received);
-          return d.getMonth() === m.month && d.getFullYear() === m.year;
-        })
-        .reduce((s, e) => s + toMonthlyEquivalent(Number(e.base_currency_value), e.frequency), 0);
+      const inc = incomeMonths
+        .filter(({ date }) => date.getMonth() === m.month && date.getFullYear() === m.year)
+        .reduce((s, i) => s + i.amount, 0);
 
       const exp = expenses
         .filter(e => {
@@ -290,14 +263,13 @@ const CashFlow = () => {
 
       return { name: m.label, Income: Math.round(inc), Expenses: Math.round(exp), Savings: Math.round(inc - exp) };
     });
-  }, [incomeEntries, expenses, rangeStart, monthCount]);
+  }, [incomeMonths, expenses, rangeStart, monthCount]);
 
   // Income sources aggregation (from filtered data)
   const incomeSources = useMemo(() => {
     const map: Record<string, number> = {};
-    filteredIncome.forEach(e => {
-      const monthly = toMonthlyEquivalent(Number(e.base_currency_value), e.frequency);
-      map[e.source_name] = (map[e.source_name] || 0) + monthly;
+    filteredIncome.forEach(({ entry, amount }) => {
+      map[entry.source_name] = (map[entry.source_name] || 0) + amount;
     });
     return Object.entries(map).map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value);
   }, [filteredIncome]);
@@ -445,7 +417,7 @@ const CashFlow = () => {
           </div>
 
           {/* Analytics */}
-          <CashFlowAnalytics expenses={expenses as any} incomeEntries={incomeEntries as any} baseCurrency={baseCurrency} />
+          <CashFlowAnalytics expenses={expenses as any} incomeMonths={incomeMonths} baseCurrency={baseCurrency} />
         </TabsContent>
 
         {/* Income Tab */}

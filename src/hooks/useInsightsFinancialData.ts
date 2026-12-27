@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
+import { fetchAllRows } from "@/lib/fetchAllRows";
+import { regularIncomeIn } from "@/lib/income";
 
 export interface InsightsFinancialData {
   totalIncome: number;
@@ -13,19 +15,6 @@ export interface InsightsFinancialData {
   portfolioReturn: number | null;
   allocation: { name: string; value: number }[];
   topExpenseCategories: { category: string; amount: number }[];
-}
-
-function toMonthlyEquivalent(amount: number, frequency: string): number {
-  switch (frequency) {
-    case "Quarterly":
-      return amount / 3;
-    case "Yearly":
-      return amount / 12;
-    case "One-time":
-      return 0;
-    default:
-      return amount;
-  }
 }
 
 export function useInsightsFinancialData() {
@@ -48,8 +37,6 @@ export function useInsightsFinancialData() {
           error: authError,
         } = await supabase.auth.getUser();
 
-        console.log("Current user:", authUser?.id);
-
         if (authError) {
           throw authError;
         }
@@ -63,35 +50,47 @@ export function useInsightsFinancialData() {
         }
 
         const [incRes, expRes, invRes, liabRes, bankRes] = await Promise.all([
-          supabase
-            .from("income_entries")
-            .select("base_currency_value, frequency")
-            .eq("user_id", authUser.id),
-          supabase
-            .from("expenses")
-            .select("amount, base_currency_value, category, date")
-            .eq("user_id", authUser.id),
-          supabase
-            .from("investments")
-            .select("asset_class, current_value, base_currency_value")
-            .eq("user_id", authUser.id),
-          supabase
-            .from("liabilities")
-            .select("outstanding_amount, base_currency_value")
-            .eq("user_id", authUser.id),
-          supabase
-            .from("bank_accounts")
-            .select("balance, base_currency_value")
-            .eq("user_id", authUser.id),
+          fetchAllRows((from, to) =>
+            supabase
+              .from("income_entries")
+              .select("source_name, base_currency_value, frequency, date_received, notes")
+              .eq("user_id", authUser.id)
+              .order("id")
+              .range(from, to)
+          ),
+          fetchAllRows((from, to) =>
+            supabase
+              .from("expenses")
+              .select("amount, base_currency_value, category, date")
+              .eq("user_id", authUser.id)
+              .order("id")
+              .range(from, to)
+          ),
+          fetchAllRows((from, to) =>
+            supabase
+              .from("investments")
+              .select("asset_class, current_value, base_currency_value")
+              .eq("user_id", authUser.id)
+              .order("id")
+              .range(from, to)
+          ),
+          fetchAllRows((from, to) =>
+            supabase
+              .from("liabilities")
+              .select("outstanding_amount, base_currency_value")
+              .eq("user_id", authUser.id)
+              .order("id")
+              .range(from, to)
+          ),
+          fetchAllRows((from, to) =>
+            supabase
+              .from("bank_accounts")
+              .select("balance, base_currency_value")
+              .eq("user_id", authUser.id)
+              .order("id")
+              .range(from, to)
+          ),
         ]);
-
-        console.log("Insights financial data query result:", {
-          incomeEntries: incRes.data,
-          expenses: expRes.data,
-          investments: invRes.data,
-          liabilities: liabRes.data,
-          bankAccounts: bankRes.data,
-        });
 
         const anyError = incRes.error || expRes.error || invRes.error || liabRes.error || bankRes.error;
         if (anyError) throw anyError;
@@ -122,10 +121,7 @@ export function useInsightsFinancialData() {
           0
         );
 
-        const totalIncome = (incRes.data || []).reduce(
-          (s: number, e: any) => s + toMonthlyEquivalent(Number(e.base_currency_value || 0), e.frequency),
-          0
-        );
+        const totalIncome = regularIncomeIn(incRes.data, now, now);
 
         const catMap: Record<string, number> = {};
         thisMonthExpenses.forEach((e: any) => {

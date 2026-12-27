@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
-import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL, supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useBaseCurrency, SUPPORTED_CURRENCIES } from "@/hooks/useBaseCurrency";
 import { useExchangeRates } from "@/hooks/useExchangeRates";
 import { formatCurrency } from "@/lib/formatCurrency";
+import { fetchAllRows } from "@/lib/fetchAllRows";
+import { fetchCurrentRate, noRateMessage } from "@/lib/serverFunctions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -52,7 +54,9 @@ export function ExpensesSection({ onExpenseChange }: ExpensesSectionProps) {
 
   const fetchExpenses = async () => {
     if (!user) return;
-    const { data } = await supabase.from("expenses").select("*").eq("user_id", user.id).order("date", { ascending: false });
+    const { data } = await fetchAllRows((from, to) =>
+      supabase.from("expenses").select("*").eq("user_id", user.id).order("date", { ascending: false }).order("id").range(from, to)
+    );
     setExpenses((data as Expense[]) || []);
   };
 
@@ -74,19 +78,8 @@ export function ExpensesSection({ onExpenseChange }: ExpensesSectionProps) {
     if (!user) return;
 
     const amount = Number(form.amount);
-    let fxRate = 1;
-    if (form.currency !== baseCurrency) {
-      const pairsParam = `${form.currency}-${baseCurrency}`;
-      try {
-        const url = `${SUPABASE_URL}/functions/v1/exchange-rate?pairs=${pairsParam}`;
-        const res = await fetch(url, { headers: { apikey: SUPABASE_PUBLISHABLE_KEY } });
-        const json = await res.json();
-        const key = `${form.currency}-${baseCurrency}`;
-        fxRate = json.data?.[key]?.rate || getRate(form.currency, baseCurrency) || 1;
-      } catch {
-        fxRate = getRate(form.currency, baseCurrency) || 1;
-      }
-    }
+    const fxRate = (await fetchCurrentRate(form.currency, baseCurrency)) || getRate(form.currency, baseCurrency);
+    if (!fxRate) { toast.error(noRateMessage(form.currency, baseCurrency)); return; }
     const baseValue = amount * fxRate;
 
     const bankId = form.bank_account_id && form.bank_account_id !== "none" ? form.bank_account_id : null;
@@ -94,7 +87,7 @@ export function ExpensesSection({ onExpenseChange }: ExpensesSectionProps) {
 
     if (shouldDeductBank) {
       const selectedAccount = bankAccounts.find(a => a.id === bankId);
-      if (selectedAccount && selectedAccount.balance < amount) {
+      if (selectedAccount && selectedAccount.currency === form.currency && selectedAccount.balance < amount) {
         toast.error("Insufficient balance in selected bank account");
         return;
       }
@@ -152,6 +145,7 @@ export function ExpensesSection({ onExpenseChange }: ExpensesSectionProps) {
     if (error) { toast.error(error.message); } else { toast.success("Deleted"); }
     setDeleteId(null);
     fetchExpenses();
+    fetchBankAccounts();
     onExpenseChange?.();
   };
 

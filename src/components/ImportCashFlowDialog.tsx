@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Upload, FileSpreadsheet, AlertCircle, CheckCircle2, X, Loader2, Landmark, ArrowDownCircle, ArrowUpCircle } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchCurrentRate, noRateMessage } from "@/lib/serverFunctions";
 import * as XLSX from "xlsx";
 
 interface ImportedStatementRow {
@@ -327,13 +328,17 @@ export function ImportCashFlowDialog({
     let failed = 0;
     const skipped = duplicateAction === "skip" ? duplicateRows.length : 0;
 
+    const rates: Record<string, number | null> = {};
     for (let index = 0; index < rowsToImport.length; index++) {
       const row = rowsToImport[index];
       setImportProgress(index + 1);
 
       try {
         const currency = row.currency || baseCurrency;
-        const fxRate = currency !== baseCurrency ? (getRate(currency, baseCurrency) || 1) : 1;
+        const fxRate = currency !== baseCurrency
+          ? getRate(currency, baseCurrency) || (rates[currency] ??= await fetchCurrentRate(currency, baseCurrency))
+          : 1;
+        if (!fxRate) throw new Error(noRateMessage(currency, baseCurrency));
         const baseValue = row.amount * fxRate;
 
         if (row.direction === "income") {

@@ -337,6 +337,7 @@ export function ImportInvestmentsDialog({
           normalized.currency === baseCurrency
             ? 1
             : await fetchHistoricalFx(normalized.currency, baseCurrency, normalized.date);
+        if (!fxRate) throw new Error(`Missing FX rate for ${normalized.currency} to ${baseCurrency}`);
 
         const investmentPayload = {
           user_id: userId,

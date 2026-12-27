@@ -8,6 +8,8 @@ import { Tiffin, type TiffinTier } from "@/components/Tiffin";
 import { formatCurrency } from "@/lib/formatCurrency";
 import { formatCompactCurrency } from "@/lib/formatCompactCurrency";
 import { calculateXirr } from "@/lib/xirr";
+import { fetchAllRows } from "@/lib/fetchAllRows";
+import { incomeByMonth, regularIncomeIn, totalIncomeIn } from "@/lib/income";
 import { AiInsights } from "@/components/AiInsights";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
@@ -79,13 +81,6 @@ const DonutLegend = ({ items, currency }: DonutLegendProps) => (
     ))}
   </div>
 );
-
-const toMonthly = (val: number, freq: string) => {
-  if (freq === "Quarterly") return val / 3;
-  if (freq === "Yearly") return val / 12;
-  if (freq === "One-time") return 0;
-  return val;
-};
 
 /** The dashboard tiffin never has more boxes than this. */
 const MAX_TIERS = 6;
@@ -161,22 +156,12 @@ const Dashboard = () => {
         error: authError,
       } = await supabase.auth.getUser();
 
-      console.log("Current user:", authUser?.id);
-      console.log("AUTH USER UUID:", authUser?.id);
       if (authError) {
         toast.error(authError.message || "Failed to verify current user");
         return;
       }
       if (!authUser) {
-        console.warn("Dashboard fetch skipped: no authenticated user");
         return;
-      }
-
-      if (user && authUser.id !== user.id) {
-        console.warn("Dashboard auth mismatch", {
-          contextUserId: user.id,
-          authUserId: authUser.id,
-        });
       }
 
       const [
@@ -188,72 +173,62 @@ const Dashboard = () => {
         incRes,
         invTxRes,
       ] = await Promise.all([
-        (async () => {
-          console.log("Querying investments for:", authUser?.id);
-          const result = await supabase
+        fetchAllRows((from, to) =>
+          supabase
             .from("investments")
-            .select(
-              "asset_class, asset_name, ticker_symbol, current_value, base_currency_value, invested_value"
-            )
-            .eq("user_id", authUser.id);
-          console.log("Investments rows:", result.data?.length ?? 0, result.error ?? null);
-          return result;
-        })(),
-        (async () => {
-          console.log("Querying bank_accounts for:", authUser?.id);
-          const result = await supabase
+            .select("id, asset_class, asset_name, ticker_symbol, current_value, base_currency_value, invested_value")
+            .eq("user_id", authUser.id)
+            .order("id")
+            .range(from, to)
+        ),
+        fetchAllRows((from, to) =>
+          supabase
             .from("bank_accounts")
             .select("balance, base_currency_value")
-            .eq("user_id", authUser.id);
-          console.log("Bank account rows:", result.data?.length ?? 0, result.error ?? null);
-          return result;
-        })(),
-        (async () => {
-          console.log("Querying expenses for:", authUser?.id);
-          const result = await supabase
+            .eq("user_id", authUser.id)
+            .order("id")
+            .range(from, to)
+        ),
+        fetchAllRows((from, to) =>
+          supabase
             .from("expenses")
             .select("amount, base_currency_value, category, date")
-            .eq("user_id", authUser.id);
-          console.log("Expense rows:", result.data?.length ?? 0, result.error ?? null);
-          return result;
-        })(),
-        (async () => {
-          console.log("Querying liabilities for:", authUser?.id);
-          const result = await supabase
+            .eq("user_id", authUser.id)
+            .order("id")
+            .range(from, to)
+        ),
+        fetchAllRows((from, to) =>
+          supabase
             .from("liabilities")
             .select("outstanding_amount, base_currency_value, liability_type")
-            .eq("user_id", authUser.id);
-          console.log("Liability rows:", result.data?.length ?? 0, result.error ?? null);
-          return result;
-        })(),
-        (async () => {
-          console.log("Querying bank_transactions for:", authUser?.id);
-          const result = await supabase
+            .eq("user_id", authUser.id)
+            .order("id")
+            .range(from, to)
+        ),
+        fetchAllRows((from, to) =>
+          supabase
             .from("bank_transactions")
             .select("amount, transaction_type, transaction_date")
-            .eq("user_id", authUser.id)
-            .order("transaction_date", { ascending: true });
-          console.log("Bank transaction rows:", result.data?.length ?? 0, result.error ?? null);
-          return result;
-        })(),
-        (async () => {
-          console.log("Querying income_entries for:", authUser?.id);
-          const result = await supabase
+            .eq("user_id", authUser.id).order("transaction_date", { ascending: true })
+            .order("id")
+            .range(from, to)
+        ),
+        fetchAllRows((from, to) =>
+          supabase
             .from("income_entries")
-            .select("base_currency_value, frequency, date_received")
-            .eq("user_id", authUser.id);
-          console.log("Income entry rows:", result.data?.length ?? 0, result.error ?? null);
-          return result;
-        })(),
-        (async () => {
-          console.log("Querying investment_transactions for:", authUser?.id);
-          const result = await supabase
+            .select("source_name, base_currency_value, frequency, date_received, notes")
+            .eq("user_id", authUser.id)
+            .order("id")
+            .range(from, to)
+        ),
+        fetchAllRows((from, to) =>
+          supabase
             .from("investment_transactions")
-            .select("transaction_date, transaction_type, buy_price, quantity, fx_rate_at_purchase")
-            .eq("user_id", authUser.id);
-          console.log("Investment transaction rows:", result.data?.length ?? 0, result.error ?? null);
-          return result;
-        })(),
+            .select("investment_id, transaction_date, transaction_type, buy_price, quantity, fx_rate_at_purchase")
+            .eq("user_id", authUser.id)
+            .order("id")
+            .range(from, to)
+        ),
       ]);
 
       const anyError = invRes.error || bankRes.error || expRes.error || liabRes.error || bankTxRes.error || incRes.error || invTxRes.error;
@@ -311,28 +286,12 @@ const Dashboard = () => {
         : 0;
       setAvgMonthlyExpenses(avgExpenses);
 
-      // Compute average monthly income across all months with income data
-      // For recurring income, attribute to each month from date_received onward up to now
+      // Income month by month: one-time money once, repeating income every month it runs
+      const incomeRows = incRes.data;
       const incMonthMap: Record<string, number> = {};
-      (incRes.data || []).forEach((inc: any) => {
-        const freq = inc.frequency;
-        const d = new Date(inc.date_received);
-        const val = Number(inc.base_currency_value);
-        if (freq === "One-time") {
-          const key = `${d.getFullYear()}-${d.getMonth()}`;
-          incMonthMap[key] = (incMonthMap[key] || 0) + val;
-        } else {
-          // Attribute recurring income to each month from start to now
-          const monthly = toMonthly(val, freq);
-          const startMonth = new Date(d.getFullYear(), d.getMonth(), 1);
-          const endMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-          let cur = new Date(startMonth);
-          while (cur <= endMonth) {
-            const key = `${cur.getFullYear()}-${cur.getMonth()}`;
-            incMonthMap[key] = (incMonthMap[key] || 0) + monthly;
-            cur.setMonth(cur.getMonth() + 1);
-          }
-        }
+      incomeByMonth(incomeRows, now).forEach(({ date, amount }) => {
+        const key = `${date.getFullYear()}-${date.getMonth()}`;
+        incMonthMap[key] = (incMonthMap[key] || 0) + amount;
       });
       const incMonthValues = Object.values(incMonthMap);
       const avgIncome = incMonthValues.length > 0
@@ -341,14 +300,9 @@ const Dashboard = () => {
       setAvgMonthlyIncome(avgIncome);
       setAvgMonths({ income: incMonthValues.length, expenses: expMonthValues.length });
 
-      // Monthly income (current month - for stat card)
-      const totalMonthlyIncome = (incRes.data || []).reduce(
-        (s: number, e: any) => s + toMonthly(Number(e.base_currency_value), e.frequency),
-        0
-      );
-      setMonthlyIncome(totalMonthlyIncome);
-      // Approximate last month income as same (recurring)
-      setLastMonthIncome(totalMonthlyIncome);
+      // Regular income this month and last month
+      setMonthlyIncome(regularIncomeIn(incomeRows, now, now));
+      setLastMonthIncome(regularIncomeIn(incomeRows, lastMo, now));
 
       // Monthly investment added (this month's buy transactions)
       const thisMonthInvAdded = (invTxRes.data || []).filter((tx: any) => {
@@ -381,7 +335,6 @@ const Dashboard = () => {
         Object.entries(catMap)
           .map(([category, amount]) => ({ category, amount }))
           .sort((a, b) => b.amount - a.amount)
-          .slice(0, 8)
       );
 
       // Liability breakdown
@@ -426,7 +379,13 @@ const Dashboard = () => {
         const signed = t.includes("sell") ? baseAmt : -baseAmt;
         cashflows.push({ date, amount: signed });
       }
-      if (totalInvValue > 0) cashflows.push({ date: now, amount: totalInvValue });
+      // Only holdings with a purchase record have a cost here. Counting the value of the others
+      // (EPF, PPF, deposits) without their cost would make the return look far too high.
+      const withPurchases = new Set(invTxList.map((tx) => tx.investment_id));
+      const trackedValue = invList
+        .filter((i) => withPurchases.has(i.id))
+        .reduce((s, i) => s + Number(i.base_currency_value ?? i.current_value ?? 0), 0);
+      if (trackedValue > 0) cashflows.push({ date: now, amount: trackedValue });
       const xirrPct = calculateXirr(cashflows);
       if (xirrPct !== null) setPortfolioReturn(xirrPct);
 
@@ -471,19 +430,7 @@ const Dashboard = () => {
           return d.getMonth() === m.getMonth() && d.getFullYear() === m.getFullYear();
         }).reduce((s, e) => s + Number(e.base_currency_value || e.amount), 0);
 
-        // For income: use recurring monthly income as approximation for each month
-        // but for months with actual date_received entries, sum those
-        const mIncome = (incRes.data || []).reduce((s: number, inc: any) => {
-          const freq = inc.frequency;
-          if (freq === "One-time") {
-            const d = new Date(inc.date_received);
-            if (d.getMonth() === m.getMonth() && d.getFullYear() === m.getFullYear()) {
-              return s + Number(inc.base_currency_value);
-            }
-            return s;
-          }
-          return s + toMonthly(Number(inc.base_currency_value), freq);
-        }, 0);
+        const mIncome = totalIncomeIn(incomeRows, m, now);
 
         cfTrend.push({ month: mKey, income: Math.round(mIncome), expenses: Math.round(mExpenses) });
       }
@@ -586,7 +533,15 @@ const Dashboard = () => {
   const expenseChartData = useMemo(() => {
     if (totalMonthlyExpenses === 0) return monthlyExpenses;
     const maxAmount = Math.max(...monthlyExpenses.map((e) => e.amount));
-    return monthlyExpenses.map((e) => ({
+    // Eight bars at most; smaller categories share the last one so the bars add up to the total.
+    const bars =
+      monthlyExpenses.length > 8
+        ? [
+            ...monthlyExpenses.slice(0, 7),
+            { category: "The rest", amount: monthlyExpenses.slice(7).reduce((s, e) => s + e.amount, 0) },
+          ]
+        : monthlyExpenses;
+    return bars.map((e) => ({
       ...e,
       pct: ((e.amount / totalMonthlyExpenses) * 100).toFixed(0),
       fill: e.amount === maxAmount ? "hsl(var(--chart-1))" : "hsl(var(--chart-1) / 0.55)",
@@ -727,7 +682,7 @@ const Dashboard = () => {
             subtitle="Since your first purchase"
             value={portfolioReturn !== null ? `${portfolioReturn >= 0 ? "+" : ""}${portfolioReturn.toFixed(2)}%` : "—"}
             valueColor={portfolioReturn === null ? "text-muted-foreground" : portfolioReturn >= 0 ? "text-primary" : "text-destructive"}
-            formula="Annualized return (XIRR) on all buy/sell transactions vs current portfolio value"
+            formula="Yearly return (XIRR) on holdings with purchase records: shares, funds and crypto. EPF, PPF, gold and deposits aren't part of it."
           />
           <HealthRow
             title="Cash would last"

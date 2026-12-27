@@ -1,5 +1,5 @@
 import { useState, useCallback } from "react";
-import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "@/integrations/supabase/client";
+import { callServerFunction } from "@/lib/serverFunctions";
 
 interface PriceData {
   price: number;
@@ -18,12 +18,7 @@ export function useStockPrices() {
     if (tickers.length === 0) return;
     setLoading(true);
     try {
-      const url = `${SUPABASE_URL}/functions/v1/stock-price?tickers=${tickers.join(",")}`;
-      const res = await fetch(url, {
-        headers: {
-          apikey: SUPABASE_PUBLISHABLE_KEY,
-        },
-      });
+      const res = await callServerFunction(`stock-price?tickers=${tickers.join(",")}`);
       const json = await res.json();
       if (json.data) {
         setPrices(json.data);

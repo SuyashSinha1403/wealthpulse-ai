@@ -2,8 +2,6 @@
 
 WealthPulse AI is a personal finance dashboard for tracking cash flow, investments, liabilities, and AI-assisted financial insights in one place.
 
-Live app: [https://wealthpulse-ai.lovable.app/](https://wealthpulse-ai.lovable.app/)
-
 ## What it does
 
 - Tracks income, expenses, assets, and liabilities
@@ -49,15 +47,12 @@ npm test
 
 ## Environment variables
 
-Create a local `.env` file using `.env.example` as a reference.
+Copy `.env.example` to `.env` and fill in the two values from your Supabase project:
 
-Typical variables used by this project:
+- `VITE_SUPABASE_URL`: the project's address
+- `VITE_SUPABASE_PUBLISHABLE_KEY`: the project's publishable key
 
-- `VITE_SUPABASE_URL`
-- `VITE_SUPABASE_ANON_KEY`
-- `VITE_SUPABASE_PROJECT_ID`
-- `VITE_SUPABASE_PUBLISHABLE_KEY`
-- `SUPABASE_SERVICE_ROLE_KEY`
+Both are meant for the browser and are safe to ship. The Groq key for the AI summary is not: it belongs in Supabase under Edge Functions > Secrets, as `GROQ_API_KEY`.
 
 Do not commit real secrets or local Supabase metadata to the repository.
 
@@ -71,6 +66,6 @@ Do not commit real secrets or local Supabase metadata to the repository.
 
 ## Deployment
 
-The production app is published through Lovable and available at:
+The site is a static build hosted on Vercel. `vercel.json` sends every address to `index.html`, so links to inner pages work.
 
-[https://wealthpulse-ai.lovable.app/](https://wealthpulse-ai.lovable.app/)
+Set the two `VITE_` variables above in the Vercel project before a production build.

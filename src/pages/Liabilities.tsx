@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchCurrentRate, noRateMessage } from "@/lib/serverFunctions";
 import { useAuth } from "@/hooks/useAuth";
 import { useBaseCurrency, SUPPORTED_CURRENCIES } from "@/hooks/useBaseCurrency";
 import { useExchangeRates } from "@/hooks/useExchangeRates";
@@ -67,8 +68,6 @@ const Liabilities = () => {
       error: authError,
     } = await supabase.auth.getUser();
 
-    console.log("Current user:", authUser?.id);
-
     if (authError) {
       console.error("Liabilities auth lookup failed", authError);
       toast.error(authError.message || "Failed to verify current user");
@@ -82,8 +81,6 @@ const Liabilities = () => {
       .select("*")
       .eq("user_id", authUser.id)
       .order("created_at");
-
-    console.log("Liabilities query result:", data);
 
     if (error) {
       console.error("Liabilities query failed", error);
@@ -134,14 +131,15 @@ const Liabilities = () => {
     e.preventDefault();
     if (!user) return;
     const outstanding = Number(form.outstanding_amount);
-    const fxRate = form.currency === baseCurrency ? 1 : getRate(form.currency, baseCurrency);
-    const baseValue = fxRate ? outstanding * fxRate : outstanding;
+    const fxRate = getRate(form.currency, baseCurrency) || (await fetchCurrentRate(form.currency, baseCurrency));
+    if (!fxRate) { toast.error(noRateMessage(form.currency, baseCurrency)); return; }
+    const baseValue = outstanding * fxRate;
 
     const payload: LiabilityInsert = {
       user_id: user.id, liability_type: form.liability_type,
       outstanding_amount: outstanding, monthly_payment: Number(form.monthly_payment),
       interest_rate: Number(form.interest_rate), notes: form.notes || null,
-      currency: form.currency, fx_rate: fxRate || null, base_currency_value: baseValue,
+      currency: form.currency, fx_rate: fxRate, base_currency_value: baseValue,
       original_loan_amount: isRevolving ? 0 : (Number(form.original_loan_amount) || outstanding),
       loan_tenure_months: isRevolving ? null : (form.loan_tenure_months ? Number(form.loan_tenure_months) : null),
       loan_start_date: isRevolving ? null : (form.loan_start_date ? format(form.loan_start_date, "yyyy-MM-dd") : null),

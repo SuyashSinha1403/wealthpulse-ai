@@ -1,5 +1,7 @@
 import React, { useEffect, useState, useCallback, useMemo } from "react";
-import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL, supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/integrations/supabase/client";
+import { fetchAllRows } from "@/lib/fetchAllRows";
+import { callServerFunction, noRateMessage } from "@/lib/serverFunctions";
 import { useAuth } from "@/hooks/useAuth";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useStockPrices } from "@/hooks/useStockPrices";
@@ -20,7 +22,6 @@ import { toast } from "sonner";
 import { ImportInvestmentsDialog } from "@/components/ImportInvestmentsDialog";
 import { PortfolioAnalytics } from "@/components/PortfolioAnalytics";
 import { AiInsightsSection } from "@/components/AiInsightsSection";
-
 
 const MUTUAL_FUND_CLASSES = ["Mutual Funds", "Global Funds"];
 const API_CONNECTED_ASSET_CLASSES = ["US Stocks", "Indian Stocks", "Crypto", "Commodities", ...MUTUAL_FUND_CLASSES];
@@ -213,7 +214,6 @@ const toYahooTicker = (ticker: string, assetClass: string): string => normalizeA
 // Check if asset class is crypto
 const isCryptoClass = (cls: string) => cls === "Crypto";
 
-
 const emptyForm: FormState = {
   asset_class: "US Stocks",
   asset_name: "",
@@ -277,9 +277,6 @@ const Investments = () => {
       error: authError,
     } = await supabase.auth.getUser();
 
-    console.log("Current user:", authUser?.id);
-    console.log("AUTH USER UUID:", authUser?.id);
-
     if (authError) {
       console.error("Investments auth lookup failed", authError);
       toast.error(authError.message || "Failed to verify current user");
@@ -289,32 +286,25 @@ const Investments = () => {
     if (!authUser) return;
 
     const [invRes, txRes] = await Promise.all([
-      (async () => {
-        console.log("Querying investments for:", authUser?.id);
-        const result = await supabase
+      fetchAllRows((from, to) =>
+        supabase
           .from("investments")
           .select("*")
           .eq("user_id", authUser.id)
-          .order("created_at", { ascending: false });
-        console.log("Investments rows:", result.data?.length ?? 0, result.error ?? null);
-        return result;
-      })(),
-      (async () => {
-        console.log("Querying investment_transactions for:", authUser?.id);
-        const result = await supabase
+          .order("created_at", { ascending: false })
+          .order("id")
+          .range(from, to)
+      ),
+      fetchAllRows((from, to) =>
+        supabase
           .from("investment_transactions")
           .select("*")
           .eq("user_id", authUser.id)
-          .order("transaction_date", { ascending: true });
-        console.log("Investment transaction rows:", result.data?.length ?? 0, result.error ?? null);
-        return result;
-      })(),
+          .order("transaction_date", { ascending: true })
+          .order("id")
+          .range(from, to)
+      ),
     ]);
-
-    console.log("Investments query result:", {
-      investments: invRes.data,
-      investmentTransactions: txRes.data,
-    });
 
     const anyError = invRes.error || txRes.error;
     if (anyError) {
@@ -336,10 +326,7 @@ const Investments = () => {
   const fetchHistoricalFx = useCallback(async (from: string, to: string, date: string): Promise<number> => {
     if (from === to) return 1;
     try {
-      const url = `${SUPABASE_URL}/functions/v1/exchange-rate?from=${from}&to=${to}&date=${date}`;
-      const res = await fetch(url, {
-        headers: { apikey: SUPABASE_PUBLISHABLE_KEY },
-      });
+      const res = await callServerFunction(`exchange-rate?from=${from}&to=${to}&date=${date}`);
       const json = await res.json();
       const key = `${from}-${to}`;
       const rate = json?.data?.[key]?.rate;
@@ -347,9 +334,8 @@ const Investments = () => {
     } catch (e) {
       console.error("Failed to fetch historical FX:", e);
     }
-    // Fallback to current rate
-    const currentRate = getRate(from, to);
-    return currentRate || 1;
+    // Fall back to today's rate. 0 means there is none, and nothing should be saved with it.
+    return getRate(from, to);
   }, [getRate]);
 
   // Build aggregated holdings from transactions for API-connected assets
@@ -402,6 +388,7 @@ const Investments = () => {
       for (const tx of toBackfill) {
         try {
           const rate = await fetchHistoricalFx(tx.currency, baseCurrency, tx.transaction_date);
+          if (!rate) continue;
           await supabase
             .from("investment_transactions")
             .update({ fx_rate_at_purchase: rate } as any)
@@ -479,8 +466,9 @@ const Investments = () => {
         const avgBuy = agg ? agg.weightedAvgPrice : (Number(i.avg_buy_price) || 0);
         const currentValue = livePrice * qty;
         const investedValue = avgBuy * qty;
-        const fxRate = i.currency === baseCurrency ? 1 : getRate(i.currency, baseCurrency);
-        const baseCurrencyValue = currentValue * (fxRate || 1);
+        const fxRate = getRate(i.currency, baseCurrency) || Number(i.fx_rate) || 0;
+        if (!fxRate) return null; // no rate yet: a dollar value must not be stored as rupees
+        const baseCurrencyValue = currentValue * fxRate;
         const priceTimestamp = new Date().toISOString();
         return supabase
           .from("investments")
@@ -490,7 +478,7 @@ const Investments = () => {
             invested_value: investedValue,
             quantity: qty,
             avg_buy_price: avgBuy,
-            fx_rate: fxRate || null,
+            fx_rate: fxRate,
             base_currency_value: baseCurrencyValue,
             last_updated: priceTimestamp,
             last_price_update: priceTimestamp,
@@ -526,6 +514,7 @@ const Investments = () => {
     const fxRate = form.currency !== baseCurrency
       ? (formHistoricalFx || await fetchHistoricalFx(form.currency, baseCurrency, txDate))
       : 1;
+    if (!fxRate) { toast.error(noRateMessage(form.currency, baseCurrency)); return; }
 
     // If adding another lot to existing holding
     if (form.mode === "add_lot" && existingInvestmentForTicker && apiConnected) {
@@ -575,14 +564,14 @@ const Investments = () => {
       payload.invested_value = avg * qty;
       payload.current_value = null;
       payload.last_price_update = null;
-      payload.base_currency_value = avg * qty * (fxRate || 1);
+      payload.base_currency_value = avg * qty * fxRate;
     } else {
       const inv = Number(form.invested_value);
       const cur = form.current_value.trim() === "" ? null : Number(form.current_value);
       payload.invested_value = inv;
       payload.current_value = cur;
       payload.last_price_update = null;
-      payload.base_currency_value = (cur ?? inv) * (fxRate || 1);
+      payload.base_currency_value = (cur ?? inv) * fxRate;
     }
 
     if (editing) {
@@ -639,8 +628,7 @@ const Investments = () => {
             companyName = COMMODITY_NAMES[normalizedTicker!] || normalizedTicker!;
           } else {
             const yahooT = normalizeApiTicker(normalizedTicker!, form.asset_class);
-            const url = `${SUPABASE_URL}/functions/v1/stock-price?ticker=${yahooT}`;
-            const res = await fetch(url, { headers: { apikey: SUPABASE_PUBLISHABLE_KEY } });
+            const res = await callServerFunction(`stock-price?ticker=${yahooT}`);
             const json = await res.json();
             companyName = json?.data?.[yahooT]?.name;
           }
@@ -685,7 +673,7 @@ const Investments = () => {
       if (inv && inv.currency !== baseCurrency) {
         setTxFxLoading(true);
         const rate = await fetchHistoricalFx(inv.currency, baseCurrency, today);
-        setTxForm((f) => ({ ...f, fx_rate_at_purchase: rate.toString() }));
+        setTxForm((f) => ({ ...f, fx_rate_at_purchase: rate ? rate.toString() : "" }));
         setTxFxLoading(false);
       } else {
         setTxForm((f) => ({ ...f, fx_rate_at_purchase: "1" }));
@@ -701,7 +689,7 @@ const Investments = () => {
     if (inv && inv.currency !== baseCurrency && newDate) {
       setTxFxLoading(true);
       const rate = await fetchHistoricalFx(inv.currency, baseCurrency, newDate);
-      setTxForm((f) => ({ ...f, fx_rate_at_purchase: rate.toString() }));
+      setTxForm((f) => ({ ...f, fx_rate_at_purchase: rate ? rate.toString() : "" }));
       setTxFxLoading(false);
     }
   };
@@ -893,7 +881,6 @@ const Investments = () => {
 
   const totalDisplay = investments.reduce((s, i) => s + getDisplayValues(i).currentValue, 0);
   const totalInvested = investments.reduce((s, i) => s + getDisplayValues(i).investedValue, 0);
-
 
   const apiAssetSelected = isApiClass(form.asset_class);
 
@@ -1305,7 +1292,6 @@ const Investments = () => {
         </div>
       </div>
 
-
       {/* Portfolio Analytics */}
       <PortfolioAnalytics
         investments={investments}
@@ -1632,7 +1618,6 @@ const Investments = () => {
           </div>
         );
       })()}
-
 
       {investments.length === 0 && (
         <div className="flex flex-col items-start gap-4 rounded-2xl border border-border bg-card p-5 sm:p-6">

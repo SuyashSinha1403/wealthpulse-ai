@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchCurrentRate, noRateMessage } from "@/lib/serverFunctions";
 import { useAuth } from "@/hooks/useAuth";
 import { useBaseCurrency, SUPPORTED_CURRENCIES, SupportedCurrency } from "@/hooks/useBaseCurrency";
 import { useExchangeRates } from "@/hooks/useExchangeRates";
@@ -40,9 +41,6 @@ const BankAccounts = () => {
       error: authError,
     } = await supabase.auth.getUser();
 
-    console.log("Current user:", authUser?.id);
-    console.log("AUTH USER UUID:", authUser?.id);
-
     if (authError) {
       console.error("Bank accounts auth lookup failed", authError);
       toast.error(authError.message || "Failed to verify current user");
@@ -51,15 +49,11 @@ const BankAccounts = () => {
 
     if (!authUser) return;
 
-    console.log("Querying bank_accounts for:", authUser?.id);
     const { data, error } = await supabase
       .from("bank_accounts")
       .select("*")
       .eq("user_id", authUser.id)
       .order("created_at");
-    console.log("Bank account rows:", data?.length ?? 0, error ?? null);
-
-    console.log("Bank accounts query result:", data);
 
     if (error) {
       console.error("Bank accounts query failed", error);
@@ -86,13 +80,14 @@ const BankAccounts = () => {
     e.preventDefault();
     if (!user) return;
     const balance = Number(form.balance);
-    const fxRate = form.currency === baseCurrency ? 1 : getRate(form.currency, baseCurrency);
-    const baseValue = fxRate ? balance * fxRate : balance;
+    const fxRate = getRate(form.currency, baseCurrency) || (await fetchCurrentRate(form.currency, baseCurrency));
+    if (!fxRate) { toast.error(noRateMessage(form.currency, baseCurrency)); return; }
+    const baseValue = balance * fxRate;
 
     const payload = {
       user_id: user.id, bank_name: form.bank_name, account_type: form.account_type,
       balance, notes: form.notes || null, currency: form.currency,
-      fx_rate: fxRate || null, base_currency_value: baseValue,
+      fx_rate: fxRate, base_currency_value: baseValue,
     };
     if (editing) {
       const { error } = await supabase.from("bank_accounts").update(payload).eq("id", editing.id);

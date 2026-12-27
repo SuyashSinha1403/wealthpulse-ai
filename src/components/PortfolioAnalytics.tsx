@@ -331,8 +331,13 @@ export function PortfolioAnalytics({
         cashflows.push({ date: new Date(tx.transaction_date), amount: amt });
       }
     }
-    if (cashflows.length === 0 || totalValue <= 0) return null;
-    cashflows.push({ date: new Date(), amount: totalValue });
+    // Value only the holdings whose purchases are listed above; the rest have no cost here.
+    const withPurchases = new Set(transactions.map((tx) => tx.investment_id));
+    const trackedValue = investments
+      .filter((inv) => withPurchases.has(inv.id))
+      .reduce((s, inv) => s + getDisplayValues(inv).currentValue, 0);
+    if (cashflows.length === 0 || trackedValue <= 0) return null;
+    cashflows.push({ date: new Date(), amount: trackedValue });
 
     const d0 = cashflows.reduce((min, cf) => (cf.date < min ? cf.date : min), cashflows[0].date);
     const daysDiff = (d: Date) => (d.getTime() - d0.getTime()) / (365.25 * 24 * 60 * 60 * 1000);
@@ -351,7 +356,7 @@ export function PortfolioAnalytics({
       rate = newRate;
     }
     return isFinite(rate) ? rate * 100 : null;
-  }, [transactions, totalValue]);
+  }, [transactions, investments, getDisplayValues]);
 
   // Portfolio risk metrics: volatility, beta, Sharpe
   const portfolioRiskMetrics = useMemo(() => {

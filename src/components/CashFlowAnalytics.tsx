@@ -11,24 +11,10 @@ interface ExpenseRow {
   category: string;
 }
 
-interface IncomeRow {
-  base_currency_value: number;
-  frequency: string;
-  date_received: string;
-}
-
-function toMonthlyEquivalent(amount: number, frequency: string): number {
-  switch (frequency) {
-    case "Quarterly": return amount / 3;
-    case "Yearly": return amount / 12;
-    case "One-time": return 0;
-    default: return amount;
-  }
-}
 
 interface Props {
   expenses: ExpenseRow[];
-  incomeEntries: IncomeRow[];
+  incomeMonths: { date: Date; amount: number }[];
   baseCurrency: string;
 }
 
@@ -39,7 +25,7 @@ const tooltipStyle = {
   color: "hsl(var(--foreground))",
 };
 
-export function CashFlowAnalytics({ expenses, incomeEntries, baseCurrency }: Props) {
+export function CashFlowAnalytics({ expenses, incomeMonths, baseCurrency }: Props) {
   const isMobile = useIsMobile();
   const chartHeight = isMobile ? 220 : 250;
 
@@ -92,16 +78,13 @@ export function CashFlowAnalytics({ expenses, incomeEntries, baseCurrency }: Pro
       })
       .reduce((s, e) => s + Number(e.base_currency_value || e.amount), 0);
 
-    const monthIncome = incomeEntries
-      .filter((e) => {
-        const d = new Date(e.date_received);
-        return d.getMonth() === curMonth && d.getFullYear() === curYear;
-      })
-      .reduce((s, e) => s + toMonthlyEquivalent(Number(e.base_currency_value), e.frequency), 0);
+    const monthIncome = incomeMonths
+      .filter(({ date }) => date.getMonth() === curMonth && date.getFullYear() === curYear)
+      .reduce((s, i) => s + i.amount, 0);
 
     if (monthIncome <= 0) return null;
     return { ratio: (monthExpense / monthIncome) * 100, expense: monthExpense, income: monthIncome };
-  }, [expenses, incomeEntries]);
+  }, [expenses, incomeMonths]);
 
   // Find the earliest data point across expenses and income
   const earliestDataMonth = useMemo(() => {
@@ -110,12 +93,11 @@ export function CashFlowAnalytics({ expenses, incomeEntries, baseCurrency }: Pro
       const d = new Date(e.date);
       if (!earliest || d < earliest) earliest = d;
     });
-    incomeEntries.forEach(e => {
-      const d = new Date(e.date_received);
-      if (!earliest || d < earliest) earliest = d;
+    incomeMonths.forEach(({ date }) => {
+      if (!earliest || date < earliest) earliest = date;
     });
     return earliest;
-  }, [expenses, incomeEntries]);
+  }, [expenses, incomeMonths]);
 
   // Generate month keys from earliest data to now (max 6 months)
   const dataMonths = useMemo(() => {
@@ -157,19 +139,16 @@ export function CashFlowAnalytics({ expenses, incomeEntries, baseCurrency }: Pro
         })
         .reduce((s, e) => s + Number(e.base_currency_value || e.amount), 0);
 
-      const inc = incomeEntries
-        .filter((e) => {
-          const d = new Date(e.date_received);
-          return d.getMonth() === m - 1 && d.getFullYear() === y;
-        })
-        .reduce((s, e) => s + toMonthlyEquivalent(Number(e.base_currency_value), e.frequency), 0);
+      const inc = incomeMonths
+        .filter(({ date }) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}` === key)
+        .reduce((s, i) => s + i.amount, 0);
 
       const savings = inc - exp;
       const rate = inc > 0 ? (savings / inc) * 100 : 0;
       const label = new Date(y, m - 1).toLocaleString("default", { month: "short" });
       return { name: label, rate: Math.round(rate * 10) / 10 };
     });
-  }, [expenses, incomeEntries, dataMonths]);
+  }, [expenses, incomeMonths, dataMonths]);
 
   // Category spending trend (top 3 categories, only months with data)
   const categoryTrend = useMemo(() => {
