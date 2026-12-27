@@ -1,8 +1,4 @@
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers":
-    "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
-};
+import { corsHeaders, refuseUnlessSignedIn } from "../_shared/requireUser.ts";
 
 // In-memory cache per warm instance
 const cache = new Map<string, { rate: number; ts: number }>();
@@ -67,6 +63,9 @@ Deno.serve(async (req) => {
     return new Response(null, { headers: corsHeaders });
   }
 
+  const refusal = await refuseUnlessSignedIn(req);
+  if (refusal) return refusal;
+
   try {
     const url = new URL(req.url);
     const from = url.searchParams.get("from")?.toUpperCase();
@@ -89,6 +88,15 @@ Deno.serve(async (req) => {
     if (pairList.length === 0) {
       return new Response(
         JSON.stringify({ error: "Provide ?from=&to= or ?pairs=USD-INR,EUR-INR" }),
+        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    const code = /^[A-Z]{3}$/;
+    if (pairList.length > 20 || pairList.some((p) => !code.test(p.from) || !code.test(p.to)) ||
+      (date && !/^\d{4}-\d{2}-\d{2}$/.test(date))) {
+      return new Response(
+        JSON.stringify({ error: "Use three-letter currency codes and a date like 2026-01-31" }),
         { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
