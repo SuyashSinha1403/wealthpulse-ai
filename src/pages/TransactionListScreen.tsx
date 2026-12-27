@@ -144,7 +144,7 @@ const TransactionListScreen = () => {
             <CardTitle className="text-sm font-medium text-muted-foreground">Total Spent (This Month)</CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-xl font-bold text-red-600">{formatInr(spentThisMonth)}</p>
+            <p className="text-xl font-bold text-destructive">{formatInr(spentThisMonth)}</p>
           </CardContent>
         </Card>
         <Card>
@@ -152,7 +152,7 @@ const TransactionListScreen = () => {
             <CardTitle className="text-sm font-medium text-muted-foreground">Total Received (This Month)</CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-xl font-bold text-green-600">{formatInr(receivedThisMonth)}</p>
+            <p className="text-xl font-bold text-primary">{formatInr(receivedThisMonth)}</p>
           </CardContent>
         </Card>
       </div>
@@ -184,7 +184,7 @@ const TransactionListScreen = () => {
                     <p className="font-semibold shrink-0">{formatInr(Number(tx.amount ?? 0))}</p>
                   </div>
                   <div className="mt-1 flex items-center justify-between text-xs">
-                    <span className={tx.type === "debit" ? "text-red-600" : tx.type === "credit" ? "text-green-600" : "text-muted-foreground"}>
+                    <span className={tx.type === "debit" ? "text-destructive" : tx.type === "credit" ? "text-primary" : "text-muted-foreground"}>
                       {tx.type}
                     </span>
                     <span className="text-muted-foreground">{formatDay(tx.created_at)}</span>

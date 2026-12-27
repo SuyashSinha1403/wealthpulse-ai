@@ -288,7 +288,7 @@ export function ImportLiabilitiesDialog({
             >
               <Upload className="h-10 w-10 mx-auto text-muted-foreground mb-3" />
               <p className="text-sm font-medium text-foreground">Drop a file here or click to browse</p>
-              <p className="text-xs text-muted-foreground mt-1">CSV, XLSX, or XLS — Max 5 MB</p>
+              <p className="text-xs text-muted-foreground mt-1">CSV, XLSX, or XLS. Max 5 MB</p>
               <input ref={fileRef} type="file" accept={ACCEPTED_TYPES} className="hidden" onChange={handleFileChange} />
             </div>
             <div className="rounded-lg border border-border p-4 space-y-2">
@@ -317,14 +317,14 @@ Car Loan,800000,18000,9.2,ICICI`}
           <div className="space-y-4">
             <div className="flex items-center justify-between">
               <p className="text-sm text-foreground">
-                <span className="font-medium">{fileName}</span> — {rows.length} rows parsed
+                <span className="font-medium">{fileName}</span>, {rows.length} rows parsed
               </p>
               <Button variant="ghost" size="sm" onClick={reset}><X className="h-4 w-4 mr-1" /> Change file</Button>
             </div>
             <div className="flex flex-wrap gap-2">
               <Badge variant="secondary" className="gap-1"><CheckCircle2 className="h-3 w-3" /> {validRows.length} valid</Badge>
               {errorRows.length > 0 && <Badge variant="destructive" className="gap-1"><AlertCircle className="h-3 w-3" /> {errorRows.length} errors</Badge>}
-              {duplicateRows.length > 0 && <Badge variant="outline" className="gap-1 text-amber-600 border-amber-300">{duplicateRows.length} duplicates</Badge>}
+              {duplicateRows.length > 0 && <Badge variant="outline" className="gap-1 text-warning border-warning/50">{duplicateRows.length} duplicates</Badge>}
             </div>
             {duplicateRows.length > 0 && (
               <div className="rounded-lg border border-border p-3 space-y-2">
@@ -348,7 +348,7 @@ Car Loan,800000,18000,9.2,ICICI`}
                 </TableHeader>
                 <TableBody>
                   {rows.map((row, i) => (
-                    <TableRow key={i} className={row.error ? "bg-destructive/5" : row.isDuplicate ? "bg-amber-500/5" : ""}>
+                    <TableRow key={i} className={row.error ? "bg-destructive/5" : row.isDuplicate ? "bg-warning/5" : ""}>
                       <TableCell className="text-xs font-medium">{row.liability_type}</TableCell>
                       <TableCell className="text-xs text-right">{row.outstanding_amount.toLocaleString()}</TableCell>
                       <TableCell className="text-xs text-right">{row.monthly_payment.toLocaleString()}</TableCell>
@@ -357,7 +357,7 @@ Car Loan,800000,18000,9.2,ICICI`}
                         {row.error ? (
                           <span className="text-destructive flex items-center gap-1"><AlertCircle className="h-3 w-3" /> {row.error}</span>
                         ) : row.isDuplicate ? (
-                          <span className="text-amber-600">Duplicate</span>
+                          <span className="text-warning">Duplicate</span>
                         ) : (
                           <span className="text-primary">Ready</span>
                         )}
@@ -393,7 +393,7 @@ Car Loan,800000,18000,9.2,ICICI`}
             <p className="text-lg font-semibold text-foreground">Import Complete</p>
             <div className="flex justify-center gap-4 text-sm">
               <span className="text-primary">{importResults.success} imported</span>
-              {importResults.skipped > 0 && <span className="text-amber-600">{importResults.skipped} skipped</span>}
+              {importResults.skipped > 0 && <span className="text-warning">{importResults.skipped} skipped</span>}
               {importResults.failed > 0 && <span className="text-destructive">{importResults.failed} failed</span>}
             </div>
             <Button onClick={() => handleClose(false)}>Done</Button>

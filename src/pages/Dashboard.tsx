@@ -4,20 +4,10 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useBaseCurrency } from "@/hooks/useBaseCurrency";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { StatCard } from "@/components/StatCard";
+import { Tiffin, type TiffinTier } from "@/components/Tiffin";
 import { formatCurrency } from "@/lib/formatCurrency";
 import { formatCompactCurrency } from "@/lib/formatCompactCurrency";
 import { calculateXirr } from "@/lib/xirr";
-import {
-  TrendingUp,
-  Wallet,
-  PiggyBank,
-  AlertTriangle,
-  Banknote,
-  HeartPulse,
-  Target,
-  ArrowRight,
-} from "lucide-react";
 import { AiInsights } from "@/components/AiInsights";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
@@ -97,33 +87,33 @@ const toMonthly = (val: number, freq: string) => {
   return val;
 };
 
-interface HealthCardProps {
+interface HealthRowProps {
   title: string;
-  gradient: string;
   value: string;
   valueColor: string;
   formula: string;
   subtitle?: string;
-  smallValue?: boolean;
 }
 
-const HealthCard = ({ title, gradient, value, valueColor, formula, subtitle, smallValue }: HealthCardProps) => {
+/** One health check. Tapping it shows how the figure is worked out. */
+const HealthRow = ({ title, value, valueColor, formula, subtitle }: HealthRowProps) => {
   const [showFormula, setShowFormula] = useState(false);
   return (
-    <div
-      className={`rounded-lg bg-gradient-to-br ${gradient} border p-4 cursor-pointer transition-all duration-200 active:scale-[0.97] min-h-[100px] flex flex-col justify-between`}
+    <button
+      type="button"
+      aria-expanded={showFormula}
       onClick={() => setShowFormula((p) => !p)}
+      className="w-full border-b border-border py-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
-      <p className="text-xs text-muted-foreground mb-1">{title}</p>
-      {showFormula ? (
-        <p className="text-xs text-muted-foreground leading-relaxed">{formula}</p>
-      ) : (
-        <>
-          <p className={`${smallValue ? "text-lg" : "text-xl"} font-bold ${valueColor}`}>{value}</p>
-          {subtitle && <p className="text-xs text-muted-foreground truncate">{subtitle}</p>}
-        </>
-      )}
-    </div>
+      <span className="flex items-baseline justify-between gap-4">
+        <span>
+          {title}
+          {subtitle ? <span className="block text-xs text-muted-foreground">{subtitle}</span> : null}
+        </span>
+        <span className={`shrink-0 text-right font-display text-xl font-bold leading-tight ${valueColor}`}>{value}</span>
+      </span>
+      {showFormula ? <span className="mt-1 block text-sm text-muted-foreground">{formula}</span> : null}
+    </button>
   );
 };
 
@@ -407,7 +397,8 @@ const Dashboard = () => {
           const v = Number(i.base_currency_value ?? i.current_value ?? 0);
           if (v > maxVal) {
             maxVal = v;
-            maxName = i.ticker_symbol || i.asset_name;
+            // Mutual funds carry a number as their ticker, so show the fund's name for those.
+            maxName = /^\d*$/.test(i.ticker_symbol ?? "") ? i.asset_name : i.ticker_symbol;
           }
         });
         setLargestHolding({ name: maxName, pct: (maxVal / totalInvValue) * 100 });
@@ -519,10 +510,30 @@ const Dashboard = () => {
     return (monthlyInvestmentAdded / monthlyIncome) * 100;
   }, [monthlyInvestmentAdded, monthlyIncome]);
 
+  const spentShare = monthlyIncome > 0 ? Math.min((stats.expenses / monthlyIncome) * 100, 100) : stats.expenses > 0 ? 100 : 0;
+
+  // The tiffin holds what you own. Loans sit outside it.
+  const tiffinTiers = useMemo<TiffinTier[]>(() => {
+    const owned = stats.investments + stats.bankBalance;
+    if (owned <= 0) return [];
+    return [
+      { key: "investments", label: "Investments", value: stats.investments, path: "/investments" },
+      { key: "cash", label: "Cash in bank", value: stats.bankBalance, path: "/bank-accounts" },
+    ]
+      .filter((item) => item.value > 0)
+      .map((item) => ({
+        key: item.key,
+        label: item.label,
+        detail: formatCurrency(item.value, baseCurrency),
+        share: item.value / owned,
+        onClick: () => navigate(item.path),
+      }));
+  }, [stats.investments, stats.bankBalance, baseCurrency, navigate]);
+
   const diversification = useMemo(() => {
     if (!largestHolding) return null;
     if (largestHolding.pct > 25) return { label: "Concentrated", color: "text-destructive" };
-    if (largestHolding.pct > 10) return { label: "Moderate", color: "text-yellow-500" };
+    if (largestHolding.pct > 10) return { label: "Moderate", color: "text-warning" };
     return { label: "Well Diversified", color: "text-primary" };
   }, [largestHolding]);
 
@@ -544,7 +555,7 @@ const Dashboard = () => {
     return monthlyExpenses.map((e) => ({
       ...e,
       pct: ((e.amount / totalMonthlyExpenses) * 100).toFixed(0),
-      fill: e.amount === maxAmount ? "hsl(var(--chart-1))" : "hsl(var(--primary) / 0.6)",
+      fill: e.amount === maxAmount ? "hsl(var(--chart-1))" : "hsl(var(--chart-1) / 0.55)",
     }));
   }, [monthlyExpenses, totalMonthlyExpenses]);
 
@@ -554,6 +565,7 @@ const Dashboard = () => {
     const diff = monthlySavings - lastMonthSavings;
     if (lastMonthSavings === 0) return null;
     const pctChange = ((diff / Math.abs(lastMonthSavings)) * 100).toFixed(0);
+    if (Number(pctChange) === 0) return null;
     return { value: `${Math.abs(Number(pctChange))}% vs last month`, positive: diff >= 0 };
   }, [monthlySavings, lastMonthSavings]);
 
@@ -579,108 +591,133 @@ const Dashboard = () => {
   };
 
   return (
-    <div className="space-y-5 sm:space-y-6 animate-fade-in">
-      <div className="brand-panel rounded-[1.8rem] p-5 sm:p-6">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-          <div className="space-y-3">
-            <div className="brand-kicker">AI money coach for upcoming goals</div>
-            <div>
-              <h1 className="text-3xl font-semibold tracking-[-0.05em] text-white sm:text-4xl">Plan before you invest</h1>
-              <p className="mt-2 max-w-2xl text-sm leading-7 text-slate-400">
-                WealthPulse reads your cash flow, savings, liabilities, and goals to help you decide what money should stay safe and what can grow.
-              </p>
-            </div>
+    <div className="space-y-5 sm:space-y-6">
+      {/* Net worth and where it sits */}
+      <section className="overflow-hidden rounded-3xl bg-hero px-5 pb-6 pt-6 text-hero-foreground sm:px-8 sm:pt-8">
+        <div className="grid items-end gap-x-10 gap-y-2 lg:grid-cols-2">
+          <div className="self-center">
+            <h1 className="text-lg font-semibold [font-family:inherit]">Net worth ({baseCurrency})</h1>
+            <button
+              type="button"
+              onClick={() => nwSectionRef.current?.scrollIntoView({ behavior: "smooth" })}
+              className="block max-w-full text-left font-display text-[clamp(2.75rem,7vw,4.75rem)] font-extrabold leading-none underline-offset-8 hover:underline"
+            >
+              {formatCurrency(netWorth, baseCurrency)}
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate("/liabilities")}
+              className="mt-4 flex min-h-12 w-full max-w-sm items-center justify-between gap-4 rounded-2xl border-2 border-current px-5 py-2 text-left"
+            >
+              <span className="font-semibold">Loans and cards</span>
+              <span className="font-display text-2xl font-bold leading-none">{formatCurrency(stats.liabilities, baseCurrency)}</span>
+            </button>
+            <Button size="lg" onClick={() => navigate("/goal-planner")} className="mt-5">
+              Build goal plan
+            </Button>
           </div>
-          <Button onClick={() => navigate("/goal-planner")} className="w-full gap-2 sm:w-auto">
-            <Target className="h-4 w-4" />
-            Build goal plan
-            <ArrowRight className="h-4 w-4" />
-          </Button>
+          {tiffinTiers.length > 0 ? (
+            <Tiffin tiers={tiffinTiers} size={190} />
+          ) : (
+            <p className="mt-6 text-lg">Add an investment or a bank account and your tiffin fills up here.</p>
+          )}
         </div>
-      </div>
+      </section>
 
-      {/* Stat Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
-        <div className="col-span-2 sm:col-span-1">
-          <StatCard
-            title={`Net Worth (${baseCurrency})`}
-            value={formatCurrency(netWorth, baseCurrency)}
-            icon={Wallet}
-            onClick={() => nwSectionRef.current?.scrollIntoView({ behavior: "smooth" })}
-          />
-        </div>
-        <StatCard title="Investments" value={formatCompactCurrency(stats.investments, baseCurrency)} icon={TrendingUp} onClick={() => navigate("/investments")} onLongPress={() => navigate("/investments")} />
-        <StatCard title="Cash" value={formatCurrency(stats.bankBalance, baseCurrency)} icon={Banknote} onClick={() => navigate("/bank-accounts")} onLongPress={() => navigate("/bank-accounts")} />
-        <StatCard
-          title="Monthly Savings"
-          value={formatCurrency(monthlySavings, baseCurrency)}
-          icon={PiggyBank}
-          trend={savingsTrend || undefined}
-          onClick={() => navigate("/cash-flow")}
-          onLongPress={() => navigate("/cash-flow")}
-        />
-        <StatCard title="Liabilities" value={formatCurrency(stats.liabilities, baseCurrency)} icon={AlertTriangle} onClick={() => navigate("/liabilities")} onLongPress={() => navigate("/liabilities")} />
-      </div>
+      <div className="grid gap-5 sm:gap-6 lg:grid-cols-2">
+        {/* This month */}
+        <section className="glass-card rounded-2xl p-5 sm:p-6">
+          <div className="flex items-baseline justify-between gap-3">
+            <h2 className="text-2xl font-bold leading-tight">This month</h2>
+            <button type="button" onClick={() => navigate("/cash-flow")} className="min-h-11 font-semibold text-primary underline underline-offset-4">
+              Cash flow
+            </button>
+          </div>
+          <p className="mt-2 text-muted-foreground">{monthlySavings >= 0 ? "Left to save" : "Spent more than came in"}</p>
+          <p className={`text-4xl font-extrabold leading-none ${monthlySavings >= 0 ? "" : "text-destructive"}`}>
+            {formatCurrency(Math.abs(monthlySavings), baseCurrency)}
+          </p>
+          {savingsTrend ? (
+            <p className={`mt-1 text-sm font-semibold ${savingsTrend.positive ? "text-profit" : "text-loss"}`}>
+              {savingsTrend.positive ? "Up" : "Down"} {savingsTrend.value}
+            </p>
+          ) : null}
+          <div className="mt-5 h-4 overflow-hidden rounded-full bg-hero">
+            <div className="h-full bg-primary transition-[width] duration-700" style={{ width: `${spentShare}%` }} />
+          </div>
+          <dl className="mt-3 flex flex-wrap justify-between gap-x-6 gap-y-2">
+            <div>
+              <dt className="flex items-center gap-2 text-sm text-muted-foreground"><span className="h-3 w-3 rounded-full bg-primary" aria-hidden="true" />Went out</dt>
+              <dd className="font-display text-xl font-bold">{formatCurrency(stats.expenses, baseCurrency)}</dd>
+            </div>
+            <div className="text-right">
+              <dt className="text-sm text-muted-foreground">Came in</dt>
+              <dd className="font-display text-xl font-bold">{formatCurrency(monthlyIncome, baseCurrency)}</dd>
+            </div>
+          </dl>
+          {monthlyExpenses.length > 0 ? (
+            <dl className="mt-5 border-t border-border">
+              {[...monthlyExpenses].sort((a, b) => b.amount - a.amount).slice(0, 3).map((item) => (
+                <div key={item.category} className="flex justify-between gap-4 border-b border-border py-2.5 last:border-b-0">
+                  <dt>{item.category}</dt>
+                  <dd className="font-semibold">{formatCurrency(item.amount, baseCurrency)}</dd>
+                </div>
+              ))}
+            </dl>
+          ) : null}
+        </section>
 
-      {/* Financial Health Indicators */}
-      <div className="glass-card rounded-xl p-4 sm:p-6">
-        <h3 className="font-semibold text-foreground mb-4 flex items-center gap-2">
-          <HeartPulse className="h-4 w-4 text-primary" />
-          Financial Health Indicators
-        </h3>
-        <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
-          <HealthCard
-            title="Savings Rate"
-            gradient="from-emerald-500/10 to-emerald-500/5 border-emerald-500/20"
+        {/* Health checks */}
+        <section className="glass-card rounded-2xl p-5 sm:p-6">
+          <h2 className="text-2xl font-bold leading-tight">How you're doing</h2>
+          <p className="text-sm text-muted-foreground">Tap a line to see how it's worked out.</p>
+          <div className="mt-2 [&>button:last-child]:border-b-0">
+          <HealthRow
+            title="Savings rate"
             value={avgMonthlyIncome > 0 ? `${(((avgMonthlyIncome - avgMonthlyExpenses) / avgMonthlyIncome) * 100).toFixed(1)}%` : "0.0%"}
             valueColor={avgMonthlyIncome > 0 && (avgMonthlyIncome - avgMonthlyExpenses) / avgMonthlyIncome >= 0.3 ? "text-primary" : "text-destructive"}
             formula="(Avg Monthly Income − Avg Monthly Expenses) ÷ Avg Monthly Income × 100"
           />
-          <HealthCard
-            title="Expense Ratio"
-            gradient="from-amber-500/10 to-amber-500/5 border-amber-500/20"
+          <HealthRow
+            title="Spent from income"
             value={(() => { const r = avgMonthlyIncome > 0 ? (avgMonthlyExpenses / avgMonthlyIncome) * 100 : 0; return `${r.toFixed(1)}%`; })()}
-            valueColor={(() => { const r = avgMonthlyIncome > 0 ? (avgMonthlyExpenses / avgMonthlyIncome) * 100 : 0; return r < 50 ? "text-primary" : r < 70 ? "text-yellow-500" : "text-destructive"; })()}
+            valueColor={(() => { const r = avgMonthlyIncome > 0 ? (avgMonthlyExpenses / avgMonthlyIncome) * 100 : 0; return r < 50 ? "text-primary" : r < 70 ? "text-warning" : "text-destructive"; })()}
             formula="Avg Monthly Expenses ÷ Avg Monthly Income × 100"
           />
-          <HealthCard
-            title="Portfolio XIRR"
-            gradient="from-blue-500/10 to-blue-500/5 border-blue-500/20"
+          <HealthRow
+            title="Yearly return (XIRR)"
             value={portfolioReturn !== null ? `${portfolioReturn >= 0 ? "+" : ""}${portfolioReturn.toFixed(2)}%` : "—"}
             valueColor={portfolioReturn !== null && portfolioReturn >= 0 ? "text-primary" : "text-destructive"}
             formula="Annualized return (XIRR) on all buy/sell transactions vs current portfolio value"
           />
-          <HealthCard
-            title="Emergency Runway"
-            gradient="from-orange-500/10 to-orange-500/5 border-orange-500/20"
+          <HealthRow
+            title="Cash would last"
             value={emergencyRunway !== null ? `${emergencyRunway.toFixed(1)} months` : "—"}
-            valueColor={emergencyRunway === null ? "text-muted-foreground" : emergencyRunway < 3 ? "text-destructive" : emergencyRunway < 6 ? "text-yellow-500" : "text-primary"}
+            valueColor={emergencyRunway === null ? "text-muted-foreground" : emergencyRunway < 3 ? "text-destructive" : emergencyRunway < 6 ? "text-warning" : "text-primary"}
             formula="Total Cash (Bank Balances) ÷ Avg Monthly Expenses"
           />
-          <HealthCard
-            title="Investment Rate"
-            gradient="from-cyan-500/10 to-cyan-500/5 border-cyan-500/20"
+          <HealthRow
+            title="Invested from income"
             value={monthlyIncome > 0 ? `${investmentRate.toFixed(1)}%` : "—"}
-            valueColor={investmentRate >= 20 ? "text-primary" : investmentRate >= 10 ? "text-yellow-500" : "text-destructive"}
+            valueColor={investmentRate >= 20 ? "text-primary" : investmentRate >= 10 ? "text-warning" : "text-destructive"}
             formula="This Month's Investment Purchases ÷ Monthly Income × 100"
           />
-          <HealthCard
-            title="Diversification"
-            gradient="from-purple-500/10 to-purple-500/5 border-purple-500/20"
+          <HealthRow
+            title="Spread"
             value={diversification?.label || "—"}
             valueColor={diversification?.color || "text-muted-foreground"}
             subtitle={largestHolding ? `Top: ${largestHolding.name} (${largestHolding.pct.toFixed(0)}%)` : "No data"}
             formula="Largest holding >25% → Concentrated, 10-25% → Moderate, <10% → Well Diversified"
-            smallValue
           />
-        </div>
+          </div>
+        </section>
       </div>
 
       {/* Donut Charts Row — side by side on all screens */}
-      <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
+      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3">
         {/* Net Worth Composition */}
-        <div ref={nwSectionRef} className="glass-card rounded-xl p-3 sm:p-5">
-          <h3 className="font-semibold text-foreground mb-3 text-xs sm:text-sm">Net Worth</h3>
+        <div ref={nwSectionRef} className="glass-card rounded-2xl p-5 sm:p-6">
+          <h3 className="mb-4 text-xl font-bold leading-tight">Net worth</h3>
           {nwComposition.length > 0 ? (
             <div className="flex flex-col items-center gap-2">
               <ResponsiveContainer width="100%" height={donutHeight}>
@@ -693,12 +730,12 @@ const Dashboard = () => {
               </ResponsiveContainer>
               <div className="space-y-1 w-full">
                 {nwComposition.map((item) => (
-                  <div key={item.name} className="flex items-center justify-between text-xs gap-1">
+                  <div key={item.name} className="flex items-center justify-between gap-2 text-sm">
                     <div className="flex items-center gap-1.5 min-w-0">
                       <div className="h-2 w-2 rounded-full shrink-0" style={{ backgroundColor: item.color }} />
                       <span className="text-muted-foreground truncate">{item.name}</span>
                     </div>
-                    <span className="font-medium text-foreground shrink-0 text-xs">
+                    <span className="font-medium text-foreground shrink-0">
                       {formatCompactCurrency(item.name === "Liabilities" ? -item.value : item.value, baseCurrency)}
                     </span>
                   </div>
@@ -715,8 +752,8 @@ const Dashboard = () => {
         </div>
 
         {/* Asset Allocation */}
-        <div className="glass-card rounded-xl p-3 sm:p-5">
-          <h3 className="font-semibold text-foreground mb-3 text-xs sm:text-sm">Asset Allocation</h3>
+        <div className="glass-card rounded-2xl p-5 sm:p-6">
+          <h3 className="mb-4 text-xl font-bold leading-tight">Where it is invested</h3>
           {allocation.length > 0 ? (
             <div className="flex flex-col items-center gap-2">
               <ResponsiveContainer width="100%" height={donutHeight}>
@@ -729,12 +766,12 @@ const Dashboard = () => {
               </ResponsiveContainer>
               <div className="space-y-1 w-full">
                 {allocation.map((item, i) => (
-                  <div key={item.name} className="flex items-center justify-between text-xs gap-1">
+                  <div key={item.name} className="flex items-center justify-between gap-2 text-sm">
                     <div className="flex items-center gap-1.5 min-w-0">
                       <div className="h-2 w-2 rounded-full shrink-0" style={{ backgroundColor: COLORS[i % COLORS.length] }} />
                       <span className="text-muted-foreground truncate">{item.name}</span>
                     </div>
-                    <span className="font-medium text-foreground shrink-0 text-xs">
+                    <span className="font-medium text-foreground shrink-0">
                       {formatCompactCurrency(item.value, baseCurrency)}
                     </span>
                   </div>
@@ -747,8 +784,8 @@ const Dashboard = () => {
         </div>
 
         {/* Liability Breakdown */}
-        <div className="glass-card rounded-xl p-3 sm:p-5 col-span-2 lg:col-span-1">
-          <h3 className="font-semibold text-foreground mb-3 text-xs sm:text-sm">Liabilities</h3>
+        <div className="glass-card rounded-2xl p-5 sm:p-6 sm:col-span-2 lg:col-span-1">
+          <h3 className="mb-4 text-xl font-bold leading-tight">What you owe</h3>
           {liabilityBreakdown.length > 0 ? (
             <div className={`flex ${isMobile ? "items-center gap-4" : "flex-col items-center gap-2"}`}>
               <ResponsiveContainer width={isMobile ? "50%" : "100%"} height={donutHeight}>
@@ -761,12 +798,12 @@ const Dashboard = () => {
               </ResponsiveContainer>
               <div className="space-y-1 w-full">
                 {liabilityBreakdown.map((item, i) => (
-                  <div key={item.name} className="flex items-center justify-between text-xs gap-1">
+                  <div key={item.name} className="flex items-center justify-between gap-2 text-sm">
                     <div className="flex items-center gap-1.5 min-w-0">
                       <div className="h-2 w-2 rounded-full shrink-0" style={{ backgroundColor: COLORS[i % COLORS.length] }} />
                       <span className="text-muted-foreground truncate">{item.name}</span>
                     </div>
-                    <span className="font-medium text-foreground shrink-0 text-xs">
+                    <span className="font-medium text-foreground shrink-0">
                       {formatCompactCurrency(item.value, baseCurrency)}
                     </span>
                   </div>
@@ -780,16 +817,16 @@ const Dashboard = () => {
       </div>
 
       {/* Line & Bar Charts — full width stacked, 2-col on desktop */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 sm:gap-6">
         {/* Net Worth Trend */}
-        <div className="glass-card rounded-xl p-4 sm:p-6">
-          <h3 className="font-semibold text-foreground mb-4 text-sm">Net Worth Trend</h3>
+        <div className="glass-card rounded-2xl p-5 sm:p-6">
+          <h3 className="mb-4 text-xl font-bold leading-tight">Net worth over time</h3>
           {trendData.length > 1 ? (
             <ResponsiveContainer width="100%" height={chartHeight}>
               <LineChart data={trendData} margin={{ left: isMobile ? -10 : 0, right: 8, top: 4, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+                <CartesianGrid vertical={false} stroke="hsl(var(--border))" />
                 <XAxis dataKey="date" tick={{ fontSize: isMobile ? 9 : 10, fill: "hsl(var(--muted-foreground))" }} tickFormatter={(v) => { const d = new Date(v); return `${d.getDate()}/${d.getMonth() + 1}`; }} interval={isMobile ? "preserveStartEnd" : undefined} />
-                <YAxis tick={{ fontSize: isMobile ? 9 : 10, fill: "hsl(var(--muted-foreground))" }} tickFormatter={(v) => (v >= 1000 ? `${(v / 1000).toFixed(0)}k` : v)} width={isMobile ? 40 : 60} />
+                <YAxis tick={{ fontSize: isMobile ? 9 : 10, fill: "hsl(var(--muted-foreground))" }} tickFormatter={(v) => (Math.abs(v) >= 1000 ? `${(v / 1000).toFixed(0)}k` : v)} width={isMobile ? 40 : 60} />
                 <Tooltip contentStyle={{ background: "hsl(var(--card))", border: "1px solid hsl(var(--border))", borderRadius: 8, color: "hsl(var(--foreground))", fontSize: isMobile ? 11 : 12 }} formatter={(value: number) => [formatCurrency(value, baseCurrency), "Net Worth"]} labelFormatter={(label) => new Date(label).toLocaleDateString()} />
                 <Line type="monotone" dataKey="netWorth" stroke="hsl(var(--chart-1))" strokeWidth={2} dot={false} />
               </LineChart>
@@ -803,18 +840,18 @@ const Dashboard = () => {
         </div>
 
         {/* Cash Flow Trend */}
-        <div className="glass-card rounded-xl p-4 sm:p-6">
-          <h3 className="font-semibold text-foreground mb-4 text-sm">Cash Flow Trend</h3>
+        <div className="glass-card rounded-2xl p-5 sm:p-6">
+          <h3 className="mb-4 text-xl font-bold leading-tight">Money in and out</h3>
           {cashFlowTrend.some((d) => d.income > 0 || d.expenses > 0) ? (
             <ResponsiveContainer width="100%" height={chartHeight}>
               <LineChart data={cashFlowTrend} margin={{ left: isMobile ? -10 : 0, right: 8, top: 4, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+                <CartesianGrid vertical={false} stroke="hsl(var(--border))" />
                 <XAxis dataKey="month" tick={{ fontSize: isMobile ? 9 : 10, fill: "hsl(var(--muted-foreground))" }} />
-                <YAxis tick={{ fontSize: isMobile ? 9 : 10, fill: "hsl(var(--muted-foreground))" }} tickFormatter={(v) => (v >= 1000 ? `${(v / 1000).toFixed(0)}k` : v)} width={isMobile ? 40 : 60} />
+                <YAxis tick={{ fontSize: isMobile ? 9 : 10, fill: "hsl(var(--muted-foreground))" }} tickFormatter={(v) => (Math.abs(v) >= 1000 ? `${(v / 1000).toFixed(0)}k` : v)} width={isMobile ? 40 : 60} />
                 <Tooltip contentStyle={{ background: "hsl(var(--card))", border: "1px solid hsl(var(--border))", borderRadius: 8, color: "hsl(var(--foreground))", fontSize: isMobile ? 11 : 12 }} formatter={(value: number, name: string) => [formatCurrency(value, baseCurrency), name === "income" ? "Income" : "Expenses"]} />
                 <Legend formatter={(value) => (value === "income" ? "Income" : "Expenses")} wrapperStyle={{ fontSize: isMobile ? 10 : 12 }} />
-                <Line type="monotone" dataKey="income" stroke="hsl(var(--chart-2))" strokeWidth={2} dot={{ r: 3 }} name="income" />
-                <Line type="monotone" dataKey="expenses" stroke="hsl(var(--chart-3))" strokeWidth={2} dot={{ r: 3 }} name="expenses" />
+                <Line type="monotone" dataKey="income" stroke="hsl(var(--chart-1))" strokeWidth={2} dot={{ r: 3 }} name="income" />
+                <Line type="monotone" dataKey="expenses" stroke="hsl(var(--chart-2))" strokeWidth={2} dot={{ r: 3 }} name="expenses" />
               </LineChart>
             </ResponsiveContainer>
           ) : (
@@ -823,9 +860,9 @@ const Dashboard = () => {
         </div>
 
         {/* Monthly Expense Breakdown */}
-        <div className="glass-card rounded-xl p-4 sm:p-6 lg:col-span-2">
+        <div className="glass-card rounded-2xl p-5 sm:p-6 lg:col-span-2">
           <div className="flex items-center justify-between mb-4">
-            <h3 className="font-semibold text-foreground text-sm">Monthly Expense Breakdown</h3>
+            <h3 className="text-xl font-bold leading-tight">Where this month went</h3>
             {totalMonthlyExpenses > 0 && (
               <span className="text-sm font-semibold text-primary">{formatCurrency(totalMonthlyExpenses, baseCurrency)}</span>
             )}
@@ -833,7 +870,7 @@ const Dashboard = () => {
           {expenseChartData.length > 0 ? (
             <ResponsiveContainer width="100%" height={chartHeight + 40}>
               <BarChart data={expenseChartData} margin={{ left: isMobile ? -10 : 0, right: 8, top: 20, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+                <CartesianGrid vertical={false} stroke="hsl(var(--border))" />
                 <XAxis
                   dataKey="category"
                   tick={{ fontSize: isMobile ? 8 : 11, fill: "hsl(var(--muted-foreground))" }}

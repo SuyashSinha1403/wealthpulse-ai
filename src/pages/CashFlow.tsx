@@ -315,7 +315,7 @@ const CashFlow = () => {
       {/* Header */}
       <div className="flex items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-bold text-foreground">Cash Flow</h1>
+          <h1 className="text-3xl font-bold leading-tight">Cash Flow</h1>
           <p className="text-muted-foreground text-xs sm:text-sm mt-0.5">Track income, expenses & savings</p>
         </div>
         <div className="flex gap-2">
@@ -325,7 +325,7 @@ const CashFlow = () => {
           </Button>
           <Dialog open={open} onOpenChange={(v) => { setOpen(v); if (!v) resetForm(); }}>
             <DialogTrigger asChild>
-              <Button size={isMobile ? "sm" : "default"} className="gradient-primary text-primary-foreground gap-1.5">
+              <Button size={isMobile ? "sm" : "default"} className="gap-1.5">
                 <Plus className="h-3.5 w-3.5" />
                 {!isMobile && "Add Income"}
               </Button>
@@ -371,7 +371,7 @@ const CashFlow = () => {
                 <Label>Notes</Label>
                 <Input value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} placeholder="Optional" />
               </div>
-              <Button type="submit" className="w-full gradient-primary text-primary-foreground">{editing ? "Update" : "Add"} Income</Button>
+              <Button type="submit" className="w-full ">{editing ? "Update" : "Add"} Income</Button>
             </form>
           </DialogContent>
         </Dialog>
@@ -419,21 +419,21 @@ const CashFlow = () => {
         <TabsContent value="overview" className="space-y-5 mt-5">
           {/* Cash Flow Chart */}
           <div className="glass-card rounded-xl p-4 sm:p-6">
-            <h3 className="font-semibold text-foreground text-sm sm:text-base mb-4">Income vs Expenses</h3>
+            <h3 className="text-xl font-bold leading-tight mb-4">Income vs Expenses</h3>
             {chartData.some(d => d.Income > 0 || d.Expenses > 0) ? (
               <ResponsiveContainer width="100%" height={chartHeight}>
-                <BarChart data={chartData} margin={{ left: isMobile ? -15 : 0, right: 4, top: 4, bottom: 0 }} barGap={isMobile ? 2 : 4}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+                <BarChart data={chartData} margin={{ left: isMobile ? -4 : 0, right: 4, top: 4, bottom: 0 }} barGap={isMobile ? 2 : 4}>
+                  <CartesianGrid vertical={false} stroke="hsl(var(--border))" />
                   <XAxis dataKey="name" tick={{ fontSize: isMobile ? 9 : 12, fill: "hsl(var(--muted-foreground))" }} />
-                  <YAxis tick={{ fontSize: isMobile ? 9 : 12, fill: "hsl(var(--muted-foreground))" }} tickFormatter={v => v >= 1000 ? `${(v / 1000).toFixed(0)}k` : v} width={isMobile ? 35 : 60} />
+                  <YAxis tick={{ fontSize: isMobile ? 9 : 12, fill: "hsl(var(--muted-foreground))" }} tickFormatter={v => Math.abs(v) >= 1000 ? `${(v / 1000).toFixed(0)}k` : v} width={isMobile ? 35 : 60} />
                   <Tooltip
                     contentStyle={{ background: "hsl(var(--card))", border: "1px solid hsl(var(--border))", borderRadius: 8, color: "hsl(var(--foreground))", fontSize: isMobile ? 11 : 12 }}
                     formatter={(value: number, name: string) => [formatCurrency(value, baseCurrency), name]}
                   />
                   <Legend wrapperStyle={{ fontSize: isMobile ? 10 : 12, paddingTop: 8 }} />
                   <Bar dataKey="Income" fill="hsl(var(--chart-1))" radius={[4, 4, 0, 0]} barSize={isMobile ? 16 : 28} />
-                  <Bar dataKey="Expenses" fill="hsl(var(--chart-3))" radius={[4, 4, 0, 0]} barSize={isMobile ? 16 : 28} />
-                  <Bar dataKey="Savings" fill="hsl(var(--chart-2))" radius={[4, 4, 0, 0]} barSize={isMobile ? 16 : 28} />
+                  <Bar dataKey="Expenses" fill="hsl(var(--chart-2))" radius={[4, 4, 0, 0]} barSize={isMobile ? 16 : 28} />
+                  <Bar dataKey="Savings" fill="hsl(var(--chart-3))" radius={[4, 4, 0, 0]} barSize={isMobile ? 16 : 28} />
                 </BarChart>
               </ResponsiveContainer>
             ) : (
@@ -452,7 +452,7 @@ const CashFlow = () => {
         <TabsContent value="income" className="space-y-5 mt-5">
           {/* Income Sources */}
           <div className="glass-card rounded-xl p-4 sm:p-6">
-            <h3 className="font-semibold text-foreground text-sm sm:text-base mb-4">Income Sources</h3>
+            <h3 className="text-xl font-bold leading-tight mb-4">Income Sources</h3>
             {incomeSources.length > 0 ? (
               <div className="space-y-2">
                 {incomeSources.map((s, i) => {
@@ -492,7 +492,7 @@ const CashFlow = () => {
               <div className="glass-card rounded-xl p-4 sm:p-6">
                 <CollapsibleTrigger asChild>
                   <Button variant="ghost" className="w-full flex items-center justify-between p-0 h-auto hover:bg-transparent mb-3">
-                    <h3 className="font-semibold text-foreground text-sm sm:text-base">All Income ({incomeEntries.length})</h3>
+                    <h3 className="text-xl font-bold leading-tight">All Income ({incomeEntries.length})</h3>
                     <ChevronDown className={`h-4 w-4 text-muted-foreground transition-transform duration-200 ${incomeListOpen ? 'rotate-180' : ''}`} />
                   </Button>
                 </CollapsibleTrigger>
@@ -504,7 +504,7 @@ const CashFlow = () => {
                           <ArrowDownUp className="h-3.5 w-3.5 text-accent-foreground" />
                         </div>
                         <div className="min-w-0">
-                          <p className="font-medium text-foreground text-sm truncate">{entry.source_name}{entry.notes ? ` — ${entry.notes}` : ""}</p>
+                          <p className="font-medium text-foreground text-sm truncate">{entry.source_name}{entry.notes ? `: ${entry.notes}` : ""}</p>
                           <p className="text-xs text-muted-foreground">{entry.date_received} · {entry.frequency}</p>
                         </div>
                       </div>

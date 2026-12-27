@@ -188,7 +188,7 @@ const Expenses = () => {
         </div>
         <Dialog open={open} onOpenChange={(v) => { setOpen(v); if (!v) resetForm(); }}>
           <DialogTrigger asChild>
-            <Button className="gradient-primary text-primary-foreground gap-2"><Plus className="h-4 w-4" />Add Expense</Button>
+            <Button className="gap-2"><Plus className="h-4 w-4" />Add Expense</Button>
           </DialogTrigger>
           <DialogContent className="sm:max-w-md">
             <DialogHeader><DialogTitle>{editing ? "Edit" : "Add"} Expense</DialogTitle></DialogHeader>
@@ -244,7 +244,7 @@ const Expenses = () => {
                       <SelectItem value="none">None (no deduction)</SelectItem>
                       {bankAccounts.map(a => (
                         <SelectItem key={a.id} value={a.id}>
-                          {a.bank_name} ({a.account_type}) — {formatCurrency(a.balance, a.currency)}
+                          {a.bank_name} ({a.account_type}), {formatCurrency(a.balance, a.currency)}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -261,7 +261,7 @@ const Expenses = () => {
                   Mark as recurring expense
                 </label>
               )}
-              <Button type="submit" className="w-full gradient-primary text-primary-foreground">{editing ? "Update" : "Add"} Expense</Button>
+              <Button type="submit" className="w-full ">{editing ? "Update" : "Add"} Expense</Button>
             </form>
           </DialogContent>
         </Dialog>
@@ -288,7 +288,7 @@ const Expenses = () => {
                       <Receipt className="h-4 w-4 text-accent-foreground" />
                     </div>
                     <div>
-                      <p className="font-medium text-foreground text-sm">{exp.category}{exp.description ? ` — ${exp.description}` : ""}</p>
+                      <p className="font-medium text-foreground text-sm">{exp.category}{exp.description ? `: ${exp.description}` : ""}</p>
                       <p className="text-xs text-muted-foreground">{exp.date} · {exp.payment_method} · {exp.currency}{exp.is_recurring ? " · 🔄 Recurring" : ""}</p>
                     </div>
                   </div>
@@ -299,7 +299,7 @@ const Expenses = () => {
                         <p className="text-xs text-muted-foreground">≈ {formatCurrency(Number(exp.base_currency_value), baseCurrency)}</p>
                       )}
                     </div>
-                    <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                    <div className="flex gap-1">
                       <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => handleEdit(exp)}><Pencil className="h-3 w-3" /></Button>
                       <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => setDeleteId(exp.id)}><Trash2 className="h-3.5 w-3.5" /></Button>
                     </div>

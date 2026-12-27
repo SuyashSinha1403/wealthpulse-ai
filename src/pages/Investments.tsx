@@ -15,27 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
-import {
-  BadgeIndianRupee,
-  BriefcaseBusiness,
-  Car,
-  CirclePlus,
-  FolderOpen,
-  Landmark,
-  PiggyBank,
-  Plus,
-  Pencil,
-  Trash2,
-  TrendingUp,
-  RefreshCw,
-  Wifi,
-  WifiOff,
-  ArrowUpDown,
-  ChevronDown,
-  ChevronRight,
-  Upload,
-  UserRound,
-} from "lucide-react";
+import { CirclePlus, Plus, Pencil, Trash2, TrendingUp, RefreshCw, ArrowUpDown, ChevronDown, ChevronRight, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { ImportInvestmentsDialog } from "@/components/ImportInvestmentsDialog";
 import { PortfolioAnalytics } from "@/components/PortfolioAnalytics";
@@ -929,14 +909,14 @@ const Investments = () => {
   };
 
   const trackOptions = [
-    { title: "Vehicle", description: "Track your automobile assets", assetClass: "Vehicle", action: "Track", icon: Car },
-    { title: "EPF", description: "Track your retirement balance", assetClass: "EPF", action: "Track", icon: UserRound },
-    { title: "SIF", description: "Specialised Investment Fund", assetClass: "Custom Asset", action: "Track", icon: FolderOpen },
-    { title: "Bonds", description: "Fixed income for your portfolio", assetClass: "Bonds", action: "Track", icon: BadgeIndianRupee },
-    { title: "PPF", description: "Long-term tax-free savings", assetClass: "PPF", action: "Track", icon: PiggyBank },
-    { title: "ESOPs / RSUs", description: "Manage your company equity", assetClass: "ESOPs / RSUs", action: "Track", icon: BriefcaseBusiness },
-    { title: "Fixed Deposits", description: "Secure returns on your savings", assetClass: "Fixed Deposits", action: "Track", icon: Landmark },
-    { title: "Other broker", description: "Track a broker not listed above", assetClass: "Custom Asset", action: "Add", icon: CirclePlus },
+    { title: "Vehicle", description: "Track your automobile assets", assetClass: "Vehicle", action: "Track" },
+    { title: "EPF", description: "Track your retirement balance", assetClass: "EPF", action: "Track" },
+    { title: "SIF", description: "Specialised Investment Fund", assetClass: "Custom Asset", action: "Track" },
+    { title: "Bonds", description: "Fixed income for your portfolio", assetClass: "Bonds", action: "Track" },
+    { title: "PPF", description: "Long-term tax-free savings", assetClass: "PPF", action: "Track" },
+    { title: "ESOPs / RSUs", description: "Manage your company equity", assetClass: "ESOPs / RSUs", action: "Track" },
+    { title: "Fixed Deposits", description: "Secure returns on your savings", assetClass: "Fixed Deposits", action: "Track" },
+    { title: "Other broker", description: "Track a broker not listed above", assetClass: "Custom Asset", action: "Add" },
   ];
 
   const openTrackAsset = (assetClass: string, title: string) => {
@@ -1022,7 +1002,7 @@ const Investments = () => {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Investments</h1>
+          <h1 className="text-3xl font-bold leading-tight">Investments</h1>
           <p className="text-muted-foreground text-sm">Track your portfolio across asset classes</p>
         </div>
         <div className="flex items-center gap-2">
@@ -1057,7 +1037,7 @@ const Investments = () => {
           />
           <Dialog open={open} onOpenChange={(v) => { setOpen(v); if (!v) resetForm(); }}>
             <DialogTrigger asChild>
-              <Button size={isMobile ? "sm" : "default"} className="gradient-primary text-primary-foreground gap-2"><Plus className="h-4 w-4" />Add</Button>
+              <Button size={isMobile ? "sm" : "default"} className="gap-2"><Plus className="h-4 w-4" />Add</Button>
             </DialogTrigger>
             <DialogContent className="sm:max-w-md max-h-[90vh] overflow-y-auto">
               <DialogHeader>
@@ -1241,7 +1221,7 @@ const Investments = () => {
                     <Textarea value={form.notes} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} rows={2} />
                   </div>
                 )}
-                <Button type="submit" className="w-full gradient-primary text-primary-foreground">
+                <Button type="submit" className="w-full ">
                   {editing ? "Update" : form.mode === "add_lot" ? "Add Purchase Lot" : "Add"} Investment
                 </Button>
               </form>
@@ -1250,61 +1230,18 @@ const Investments = () => {
         </div>
       </div>
 
-      <PrototypeSyncPanel
-        title="Sync investments from your brokers"
-        description="Choose what you want to sync first. WealthPulse would then ask for the right broker, registrar, or statement source with read-only consent."
-        actions={[
-          { label: "Sync demat account", detail: "Equities, ETFs, SGBs", providers: ["Zerodha", "Groww", "Upstox", "Angel One", "Other broker"] },
-          { label: "Sync mutual funds", detail: "CAS, AMCs, registrar data", providers: ["Consolidated CAS", "CAMS", "KFintech", "Groww"] },
-          { label: "Sync bonds", detail: "RBI bonds, SGBs, debt holdings", providers: ["RBI Retail Direct", "GoldenPi", "Wint Wealth", "Manual upload"] },
-          { label: "Sync fixed income", detail: "FDs, RDs, NPS, PPF", providers: ["Bank statement", "NPS CRA", "EPFO", "Manual upload"] },
-        ]}
-        footnote="In a real build this would use broker/OAuth, CAS, or statement imports with read-only consent. In demo mode it only shows the intended product flow."
-      />
-
-      <section className="overflow-hidden rounded-2xl border border-border/70 bg-card/70 backdrop-blur-xl">
-        <div className="flex items-center justify-between gap-3 border-b border-border/70 px-4 py-4 sm:px-5">
-          <div>
-            <h2 className="text-lg font-semibold text-foreground">Track more investments</h2>
-            <p className="text-sm text-muted-foreground">If your broker or asset is not synced, add it manually and let WealthPulse include it in your plan.</p>
-          </div>
-        </div>
-        <div className="divide-y divide-border/70">
-          {trackOptions.map(({ title, description, assetClass, action, icon: Icon }) => (
-            <button
-              key={title}
-              type="button"
-              onClick={() => openTrackAsset(assetClass, title)}
-              className="flex w-full items-center gap-3 px-4 py-4 text-left transition-colors hover:bg-muted/40 sm:px-5"
-            >
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-emerald-400/15 bg-emerald-400/10">
-                <Icon className="h-5 w-5 text-emerald-300" />
-              </div>
-              <div className="min-w-0 flex-1">
-                <p className="font-semibold text-foreground">{title}</p>
-                <p className="mt-1 text-sm text-muted-foreground">{description}</p>
-              </div>
-              <div className="flex shrink-0 items-center gap-2 text-sm font-semibold text-foreground">
-                {action}
-                <CirclePlus className="h-5 w-5 text-emerald-300" />
-              </div>
-            </button>
-          ))}
-        </div>
-      </section>
-
       {/* Summary cards - Compact */}
       <div className="grid gap-3 grid-cols-2 sm:grid-cols-3">
         <div className="glass-card rounded-xl p-3 sm:p-4">
-          <div className="text-xs text-muted-foreground mb-0.5">Invested</div>
-          <div className="text-lg sm:text-xl font-bold">{formatCurrency(totalInvested, displayCurrency)}</div>
+          <div className="text-sm text-muted-foreground">Invested</div>
+          <div className="font-display text-2xl font-bold leading-tight">{formatCurrency(totalInvested, displayCurrency)}</div>
         </div>
         <div className="glass-card rounded-xl p-3 sm:p-4">
-          <div className="text-xs text-muted-foreground mb-0.5">Current</div>
-          <div className="text-lg sm:text-xl font-bold">{formatCurrency(totalDisplay, displayCurrency)}</div>
+          <div className="text-sm text-muted-foreground">Current</div>
+          <div className="font-display text-2xl font-bold leading-tight">{formatCurrency(totalDisplay, displayCurrency)}</div>
         </div>
         <div className="glass-card rounded-xl p-3 sm:p-4 cursor-pointer select-none col-span-2 sm:col-span-1" onClick={() => setShowXirr((v) => !v)}>
-          <div className="text-xs text-muted-foreground mb-0.5">{showXirr ? "XIRR" : "Returns"}</div>
+          <div className="text-sm text-muted-foreground">{showXirr ? "XIRR" : "Returns"}</div>
           {(() => {
               if (showXirr) {
                 // Build cashflows in displayCurrency terms
@@ -1476,8 +1413,8 @@ const Investments = () => {
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0 flex-1">
                               <p className="text-sm font-semibold text-foreground truncate flex items-center gap-1.5">
-                                {isCryptoClass(inv.asset_class) && <span className="inline-flex items-center justify-center h-4 w-4 rounded-full bg-amber-500/20 text-amber-500 text-[10px] font-bold shrink-0">₿</span>}
-                                {isCommodityClass(inv.asset_class) && <span className="inline-flex items-center justify-center h-4 w-4 rounded-full bg-yellow-500/20 text-yellow-500 text-[10px] font-bold shrink-0">◆</span>}
+                                {isCryptoClass(inv.asset_class) && <span className="inline-flex items-center justify-center h-4 w-4 rounded-full bg-warning/20 text-warning text-xs font-bold shrink-0">₿</span>}
+                                {isCommodityClass(inv.asset_class) && <span className="inline-flex items-center justify-center h-4 w-4 rounded-full bg-warning/20 text-warning text-xs font-bold shrink-0">◆</span>}
                                 {displayName || inv.asset_name}
                               </p>
                               <div className="flex items-center gap-2 mt-0.5">
@@ -1505,15 +1442,15 @@ const Investments = () => {
 
                           <div className="grid grid-cols-3 gap-2 pt-1 border-t border-border/30">
                             <div>
-                              <p className="text-[11px] text-muted-foreground">Invested</p>
+                              <p className="text-xs text-muted-foreground">Invested</p>
                               <p className="text-sm font-semibold text-foreground">{formatCurrency(d.investedValue, displayCurrency)}</p>
                             </div>
                             <div>
-                              <p className="text-[11px] text-muted-foreground">Current Value</p>
+                              <p className="text-xs text-muted-foreground">Current Value</p>
                               <p className="text-sm font-semibold text-foreground">{formatCurrency(d.currentValue, displayCurrency)}</p>
                             </div>
                             <div className="text-right">
-                              <p className="text-[11px] text-muted-foreground">Total Return</p>
+                              <p className="text-xs text-muted-foreground">Total Return</p>
                               <p className={`text-xs font-medium ${d.pnlPct >= 0 ? "text-primary" : "text-destructive"}`}>
                                 {d.pnlPct >= 0 ? "▲" : "▼"} {Math.abs(d.pnlPct).toFixed(2)}%
                               </p>
@@ -1539,8 +1476,8 @@ const Investments = () => {
                             return (
                               <div className="bg-muted/30 rounded-lg p-3 space-y-2">
                                 <div className="flex items-center justify-between">
-                                  <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Purchase History</h4>
-                                  <Button variant="outline" size="sm" className="h-6 text-[11px] gap-1" onClick={() => openTxDialog(inv.id)}>
+                                  <h4 className="text-xs font-semibold text-muted-foreground">Purchase History</h4>
+                                  <Button variant="outline" size="sm" className="h-6 text-xs gap-1" onClick={() => openTxDialog(inv.id)}>
                                     <Plus className="h-3 w-3" /> Add
                                   </Button>
                                 </div>
@@ -1552,7 +1489,7 @@ const Investments = () => {
                                     <div key={tx.id} className="flex items-center justify-between py-1.5 border-b border-border/20 last:border-0">
                                       <div>
                                         <p className="text-xs text-foreground">{formatQty(Number(tx.quantity))} × {Number(tx.buy_price).toFixed(2)} {tx.currency}</p>
-                                        <p className="text-[11px] text-muted-foreground">{tx.transaction_date} · FX {tx.fx_rate_at_purchase ? Number(tx.fx_rate_at_purchase).toFixed(2) : "—"}</p>
+                                        <p className="text-xs text-muted-foreground">{tx.transaction_date} · FX {tx.fx_rate_at_purchase ? Number(tx.fx_rate_at_purchase).toFixed(2) : "—"}</p>
                                       </div>
                                       <div className="flex items-center gap-2">
                                         <span className="text-xs font-medium text-foreground">{formatCurrency(txInvestedBase, baseCurrency)}</span>
@@ -1608,8 +1545,8 @@ const Investments = () => {
                                   </td>
                                   <td className="py-2.5 pr-3 font-medium text-foreground">
                                     <span className="flex items-center gap-1.5">
-                                      {isCryptoClass(inv.asset_class) && <span className="inline-flex items-center justify-center h-4 w-4 rounded-full bg-amber-500/20 text-amber-500 text-[10px] font-bold shrink-0">₿</span>}
-                                      {isCommodityClass(inv.asset_class) && <span className="inline-flex items-center justify-center h-4 w-4 rounded-full bg-yellow-500/20 text-yellow-500 text-[10px] font-bold shrink-0">◆</span>}
+                                      {isCryptoClass(inv.asset_class) && <span className="inline-flex items-center justify-center h-4 w-4 rounded-full bg-warning/20 text-warning text-xs font-bold shrink-0">₿</span>}
+                                      {isCommodityClass(inv.asset_class) && <span className="inline-flex items-center justify-center h-4 w-4 rounded-full bg-warning/20 text-warning text-xs font-bold shrink-0">◆</span>}
                                       {isApi ? inv.ticker_symbol : inv.asset_name}
                                       {hasError && <span title="Price fetch failed" className="text-xs">⚠️</span>}
                                     </span>
@@ -1627,7 +1564,7 @@ const Investments = () => {
                                   <td className={`text-right py-2.5 px-3 font-medium ${d.pnl >= 0 ? "text-primary" : "text-destructive"}`}>{formatCurrency(d.pnl, displayCurrency)}</td>
                                   <td className={`text-right py-2.5 px-3 ${d.pnlPct >= 0 ? "text-primary" : "text-destructive"}`}>{d.pnlPct.toFixed(1)}%</td>
                                   <td className="text-right py-2.5 pl-3" onClick={(e) => e.stopPropagation()}>
-                                    <div className="flex justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                                    <div className="flex justify-end gap-1">
                                       <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => handleEdit(inv)}><Pencil className="h-3 w-3" /></Button>
                                       <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => setDeleteId(inv.id)}><Trash2 className="h-3 w-3" /></Button>
                                     </div>
@@ -1638,7 +1575,7 @@ const Investments = () => {
                                     <td colSpan={11} className="p-0">
                                       <div className="bg-muted/30 border-b border-border/50 px-6 py-4">
                                         <div className="flex items-center justify-between mb-3">
-                                          <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Purchase History</h4>
+                                          <h4 className="text-xs font-semibold text-muted-foreground">Purchase History</h4>
                                           <Button variant="outline" size="sm" className="h-7 text-xs gap-1" onClick={() => openTxDialog(inv.id)}>
                                             <Plus className="h-3 w-3" /> Add Purchase
                                           </Button>
@@ -1705,6 +1642,46 @@ const Investments = () => {
         </div>
       )}
 
+      <PrototypeSyncPanel
+        title="Sync investments from your brokers"
+        description="Choose what you want to sync first. WealthPulse would then ask for the right broker, registrar, or statement source with read-only consent."
+        actions={[
+          { label: "Sync demat account", detail: "Equities, ETFs, SGBs", providers: ["Zerodha", "Groww", "Upstox", "Angel One", "Other broker"] },
+          { label: "Sync mutual funds", detail: "CAS, AMCs, registrar data", providers: ["Consolidated CAS", "CAMS", "KFintech", "Groww"] },
+          { label: "Sync bonds", detail: "RBI bonds, SGBs, debt holdings", providers: ["RBI Retail Direct", "GoldenPi", "Wint Wealth", "Manual upload"] },
+          { label: "Sync fixed income", detail: "FDs, RDs, NPS, PPF", providers: ["Bank statement", "NPS CRA", "EPFO", "Manual upload"] },
+        ]}
+        footnote="In a real build this would use broker/OAuth, CAS, or statement imports with read-only consent. In demo mode it only shows the intended product flow."
+      />
+
+      <section className="overflow-hidden rounded-2xl border border-border/70 bg-card">
+        <div className="flex items-center justify-between gap-3 px-4 pb-1 pt-5 sm:px-5">
+          <div>
+            <h2 className="text-xl font-bold leading-tight">Track more investments</h2>
+            <p className="text-sm text-muted-foreground">If your broker or asset is not synced, add it manually and let WealthPulse include it in your plan.</p>
+          </div>
+        </div>
+        <div className="grid gap-x-10 px-4 pb-4 sm:grid-cols-2 sm:px-5">
+          {trackOptions.map(({ title, description, assetClass, action }) => (
+            <button
+              key={title}
+              type="button"
+              onClick={() => openTrackAsset(assetClass, title)}
+              className="flex w-full items-center gap-3 border-b border-border py-3.5 text-left hover:text-primary"
+            >
+              <div className="min-w-0 flex-1">
+                <p className="font-semibold text-foreground">{title}</p>
+                <p className="text-sm text-muted-foreground">{description}</p>
+              </div>
+              <div className="flex shrink-0 items-center gap-2 text-sm font-semibold text-foreground">
+                {action}
+                <CirclePlus className="h-5 w-5 text-primary" />
+              </div>
+            </button>
+          ))}
+        </div>
+      </section>
+
       <AiInsightsSection context="investments" />
 
       <AlertDialog open={!!deleteId} onOpenChange={(v) => { if (!v) setDeleteId(null); }}>
@@ -1748,7 +1725,7 @@ const Investments = () => {
                 FX rate ({txForm.transaction_date}): <span className="font-medium text-foreground">{Number(txForm.fx_rate_at_purchase).toFixed(4)}</span>
               </p>
             ) : null}
-            <Button type="submit" className="w-full gradient-primary text-primary-foreground">
+            <Button type="submit" className="w-full ">
               {txEditing ? "Update" : "Add"} Transaction
             </Button>
           </form>

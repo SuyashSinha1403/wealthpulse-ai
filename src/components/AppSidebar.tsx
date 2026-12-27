@@ -4,10 +4,11 @@ import {
 } from "lucide-react";
 import { NavLink } from "@/components/NavLink";
 import { BrandMark } from "@/components/BrandMark";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { useAuth } from "@/hooks/useAuth";
 import {
   Sidebar, SidebarContent, SidebarGroup, SidebarGroupContent,
-  SidebarGroupLabel, SidebarMenu, SidebarMenuButton, SidebarMenuItem,
+  SidebarMenu, SidebarMenuButton, SidebarMenuItem,
   SidebarFooter,
 } from "@/components/ui/sidebar";
 import { Button } from "@/components/ui/button";
@@ -26,28 +27,22 @@ export function AppSidebar() {
   const { signOut } = useAuth();
 
   return (
-    <Sidebar className="border-r border-sidebar-border/80 bg-sidebar/95 backdrop-blur-2xl">
-      <div className="px-4 pb-4 pt-5">
-        <BrandMark subtitle="Clarity. Control. Decisions." />
-        <div className="mt-4 rounded-[1.4rem] border border-sidebar-border/70 bg-sidebar-accent/55 p-4">
-          <p className="text-sm font-medium text-sidebar-foreground">Plan upcoming goals before choosing products.</p>
-        </div>
+    <Sidebar className="border-r border-sidebar-border bg-sidebar">
+      <div className="px-5 pb-6 pt-6">
+        <BrandMark />
       </div>
       <SidebarContent>
         <SidebarGroup>
-          <SidebarGroupLabel className="px-3 text-[11px] uppercase tracking-[0.22em] text-sidebar-foreground/50">
-            Navigation
-          </SidebarGroupLabel>
           <SidebarGroupContent>
-            <SidebarMenu>
+            <SidebarMenu className="gap-1 px-1">
               {mainNav.map((item) => (
                 <SidebarMenuItem key={item.title}>
-                  <SidebarMenuButton asChild>
+                  <SidebarMenuButton asChild className="h-11">
                     <NavLink
                       to={item.url}
                       end={item.url === "/dashboard"}
-                      className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm text-sidebar-foreground/78 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
-                      activeClassName="bg-primary/14 text-sidebar-foreground shadow-[inset_0_0_0_1px_hsl(var(--primary)/0.18)]"
+                      className="flex items-center gap-3 rounded-full px-4 text-base font-medium transition-colors hover:bg-foreground/10"
+                      activeClassName="bg-sidebar-accent font-semibold text-sidebar-accent-foreground hover:bg-sidebar-accent"
                     >
                       <item.icon className="h-4 w-4" />
                       <span>{item.title}</span>
@@ -59,13 +54,9 @@ export function AppSidebar() {
           </SidebarGroupContent>
         </SidebarGroup>
       </SidebarContent>
-      <SidebarFooter className="space-y-3 p-4">
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={signOut}
-          className="w-full justify-start gap-2 rounded-xl border border-sidebar-border/70 bg-sidebar-accent/45 text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
-        >
+      <SidebarFooter className="gap-3 p-4">
+        <ThemeToggle className="self-start sm:hidden" />
+        <Button variant="ghost" onClick={signOut} className="w-full justify-start gap-3 px-4 text-base">
           <LogOut className="h-4 w-4" />
           Sign out
         </Button>

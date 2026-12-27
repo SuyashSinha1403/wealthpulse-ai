@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Plus, Pencil, Trash2, AlertTriangle, TrendingDown, Calculator, BarChart3, Landmark, CreditCard, Upload } from "lucide-react";
+import { Plus, Pencil, Trash2, AlertTriangle, Landmark, CreditCard, Upload } from "lucide-react";
 import { ImportLiabilitiesDialog } from "@/components/ImportLiabilitiesDialog";
 import { toast } from "sonner";
 import { AiInsightsSection } from "@/components/AiInsightsSection";
@@ -211,18 +211,19 @@ const Liabilities = () => {
 
   return (
     <div className="space-y-5 animate-fade-in">
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-2xl font-bold text-foreground">Debt Management</h1>
+          <h1 className="text-3xl font-bold leading-tight">Debt Management</h1>
           <p className="text-muted-foreground text-sm">Track loans, credit cards & repayment analytics</p>
         </div>
         <div className="flex gap-2 shrink-0">
-          <Button variant="outline" size="icon" className="h-9 w-9" onClick={() => setImportOpen(true)}>
+          <Button variant="outline" className="gap-2" onClick={() => setImportOpen(true)}>
             <Upload className="h-4 w-4" />
+            Import
           </Button>
           <Popover>
             <PopoverTrigger asChild>
-              <Button size="sm" className="gradient-primary text-primary-foreground gap-1.5 h-9">
+              <Button className="gap-2">
                 <Plus className="h-4 w-4" />
                 <span className="hidden sm:inline">Add Liability</span>
                 <span className="sm:hidden">Add</span>
@@ -239,18 +240,6 @@ const Liabilities = () => {
           </Popover>
         </div>
       </div>
-
-      <PrototypeSyncPanel
-        title="Sync loans and credit cards"
-        description="For the prototype, this shows how WealthPulse would pull liability data from lenders and credit bureaus to keep debt plans accurate."
-        actions={[
-          { label: "Sync credit cards", detail: "Outstanding, due date, limit" },
-          { label: "Sync home loan", detail: "EMI, tenure, rate changes" },
-          { label: "Sync education loan", detail: "Moratorium and EMI plan" },
-          { label: "Upload loan statement", detail: "PDF/CSV fallback" },
-        ]}
-        footnote="This is read-only and advisory. WealthPulse does not initiate repayments or change loan terms."
-      />
 
       <ImportLiabilitiesDialog
         open={importOpen}
@@ -377,7 +366,7 @@ const Liabilities = () => {
             </div>
             {fxPreview && <p className="text-xs text-muted-foreground bg-muted px-3 py-2 rounded-lg">{fxPreview}</p>}
             <div className="space-y-1"><Label className="text-xs">Notes</Label><Input value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} /></div>
-            <Button type="submit" className="w-full gradient-primary text-primary-foreground">{editing ? "Update" : "Add"}</Button>
+            <Button type="submit" className="w-full ">{editing ? "Update" : "Add"}</Button>
           </form>
         </DialogContent>
       </Dialog>
@@ -385,30 +374,30 @@ const Liabilities = () => {
       {/* Summary Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div className="stat-card">
-          <div className="flex items-center gap-2 mb-1"><TrendingDown className="h-4 w-4 text-destructive" /><p className="text-xs text-muted-foreground">Total Debt</p></div>
-          <p className="text-lg font-bold text-destructive">{formatCurrency(total, baseCurrency)}</p>
+          <p className="text-sm text-muted-foreground">Total Debt</p>
+          <p className="font-display text-2xl font-bold leading-tight text-destructive">{formatCurrency(total, baseCurrency)}</p>
         </div>
         <div className="stat-card">
-          <div className="flex items-center gap-2 mb-1"><Landmark className="h-4 w-4 text-muted-foreground" /><p className="text-xs text-muted-foreground">Monthly Payments</p></div>
-          <p className="text-lg font-bold text-foreground">{formatCurrency(totalMonthly, baseCurrency)}</p>
+          <p className="text-sm text-muted-foreground">Monthly Payments</p>
+          <p className="font-display text-2xl font-bold leading-tight text-foreground">{formatCurrency(totalMonthly, baseCurrency)}</p>
         </div>
         <div className="stat-card">
-          <div className="flex items-center gap-2 mb-1"><BarChart3 className="h-4 w-4 text-muted-foreground" /><p className="text-xs text-muted-foreground">Active Debts</p></div>
-          <p className="text-lg font-bold text-foreground">{items.length}</p>
+          <p className="text-sm text-muted-foreground">Active Debts</p>
+          <p className="font-display text-2xl font-bold leading-tight text-foreground">{items.length}</p>
         </div>
         <div className="stat-card">
-          <div className="flex items-center gap-2 mb-1"><AlertTriangle className="h-4 w-4 text-destructive" /><p className="text-xs text-muted-foreground">High Interest</p></div>
-          <p className="text-lg font-bold text-destructive">{highInterestCount}</p>
+          <p className="text-sm text-muted-foreground">High Interest</p>
+          <p className="font-display text-2xl font-bold leading-tight text-destructive">{highInterestCount}</p>
         </div>
       </div>
 
       {/* Main Tabs */}
       <Tabs defaultValue="loans" className="w-full">
         <TabsList className="grid w-full grid-cols-4">
-          <TabsTrigger value="loans" className="text-xs">Loans</TabsTrigger>
-          <TabsTrigger value="analytics" className="text-xs">Analytics</TabsTrigger>
-          <TabsTrigger value="planner" className="text-xs">Planner</TabsTrigger>
-          <TabsTrigger value="health" className="text-xs">Health</TabsTrigger>
+          <TabsTrigger value="loans">Loans</TabsTrigger>
+          <TabsTrigger value="analytics">Analytics</TabsTrigger>
+          <TabsTrigger value="planner">Planner</TabsTrigger>
+          <TabsTrigger value="health">Health</TabsTrigger>
         </TabsList>
 
         {/* TAB: Loans */}
@@ -418,31 +407,28 @@ const Liabilities = () => {
             return (
               <div key={l.id} className="glass-card rounded-xl p-4 flex items-center justify-between group">
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className={cn("h-9 w-9 rounded-lg flex items-center justify-center shrink-0", revolving ? "bg-chart-2/10" : "bg-destructive/10")}>
-                    {revolving ? <CreditCard className="h-4 w-4 text-chart-2" /> : <AlertTriangle className="h-4 w-4 text-destructive" />}
-                  </div>
                   <div className="min-w-0">
-                    <p className="font-semibold text-foreground text-sm truncate">
+                    <p className="truncate text-lg font-semibold">
                       {l.lender_name || l.liability_type}
                     </p>
-                    <p className="text-[11px] text-muted-foreground truncate">
+                    <p className="truncate text-sm text-muted-foreground">
                       {l.liability_type} · {l.interest_rate}% · {formatCurrency(Number(l.monthly_payment), l.currency)}/mo
                     </p>
                   </div>
                 </div>
                 <div className="flex items-center gap-3">
                   <div className="text-right">
-                    <span className="font-bold text-foreground text-sm">{formatCurrency(Number(l.outstanding_amount), l.currency)}</span>
+                    <span className="font-display text-xl font-bold">{formatCurrency(Number(l.outstanding_amount), l.currency)}</span>
                     {l.currency !== baseCurrency && (
-                      <p className="text-[10px] text-muted-foreground">≈ {formatCurrency(getBaseValue(l), baseCurrency)}</p>
+                      <p className="text-xs text-muted-foreground">≈ {formatCurrency(getBaseValue(l), baseCurrency)}</p>
                     )}
                     {revolving && l.credit_limit > 0 && (
-                      <p className="text-[10px] text-muted-foreground">
+                      <p className="text-xs text-muted-foreground">
                         Limit: {formatCurrency(l.credit_limit, l.currency)}
                       </p>
                     )}
                   </div>
-                  <div className="flex gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                  <div className="flex gap-0.5">
                     <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => handleEdit(l)}><Pencil className="h-3 w-3" /></Button>
                     <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => setDeleteId(l.id)}><Trash2 className="h-3 w-3" /></Button>
                   </div>
@@ -473,6 +459,18 @@ const Liabilities = () => {
           <DebtHealthMetrics loans={items} totalMonthlyEMI={totalMonthly} totalOutstanding={total} />
         </TabsContent>
       </Tabs>
+
+      <PrototypeSyncPanel
+        title="Sync loans and credit cards"
+        description="For the prototype, this shows how WealthPulse would pull liability data from lenders and credit bureaus to keep debt plans accurate."
+        actions={[
+          { label: "Sync credit cards", detail: "Outstanding, due date, limit" },
+          { label: "Sync home loan", detail: "EMI, tenure, rate changes" },
+          { label: "Sync education loan", detail: "Moratorium and EMI plan" },
+          { label: "Upload loan statement", detail: "PDF/CSV fallback" },
+        ]}
+        footnote="This is read-only and advisory. WealthPulse does not initiate repayments or change loan terms."
+      />
 
       <AiInsightsSection context="liabilities" />
 

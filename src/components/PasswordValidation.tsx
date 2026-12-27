@@ -26,11 +26,11 @@ const PasswordValidation = ({ password, show }: PasswordValidationProps) => {
         return (
           <div key={rule.label} className="flex items-center gap-1.5">
             {pass ? (
-              <Check className="h-3 w-3 text-green-500" />
+              <Check className="h-3 w-3 text-primary" />
             ) : (
               <X className="h-3 w-3 text-destructive" />
             )}
-            <span className={pass ? "text-green-500" : "text-destructive"}>
+            <span className={pass ? "text-primary" : "text-destructive"}>
               {rule.label}
             </span>
           </div>

@@ -516,7 +516,7 @@ export function ImportCashFlowDialog({
                 </TableHeader>
                 <TableBody>
                   {rows.map((row, index) => (
-                    <TableRow key={`${row.date}-${row.description}-${index}`} className={row.error ? "bg-destructive/5" : row.isDuplicate ? "bg-amber-500/5" : ""}>
+                    <TableRow key={`${row.date}-${row.description}-${index}`} className={row.error ? "bg-destructive/5" : row.isDuplicate ? "bg-warning/5" : ""}>
                       <TableCell className="text-xs">{row.date}</TableCell>
                       <TableCell className="text-xs font-medium text-foreground max-w-[220px] truncate">{row.description}</TableCell>
                       <TableCell className="text-xs">
@@ -526,7 +526,7 @@ export function ImportCashFlowDialog({
                             Inflow
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 text-amber-500">
+                          <span className="inline-flex items-center gap-1 text-warning">
                             <ArrowUpCircle className="h-3 w-3" />
                             Outflow
                           </span>
@@ -543,7 +543,7 @@ export function ImportCashFlowDialog({
                             {row.error}
                           </span>
                         ) : row.isDuplicate ? (
-                          <span className="text-amber-600">Duplicate</span>
+                          <span className="text-warning">Duplicate</span>
                         ) : (
                           <span className="text-primary">Ready</span>
                         )}
@@ -580,7 +580,7 @@ export function ImportCashFlowDialog({
             <p className="text-lg font-semibold text-foreground">Statement import complete</p>
             <div className="flex justify-center gap-4 text-sm">
               <span className="text-primary">{importResults.success} imported</span>
-              {importResults.skipped > 0 && <span className="text-amber-600">{importResults.skipped} skipped</span>}
+              {importResults.skipped > 0 && <span className="text-warning">{importResults.skipped} skipped</span>}
               {importResults.failed > 0 && <span className="text-destructive">{importResults.failed} failed</span>}
             </div>
             <Button onClick={() => handleClose(false)}>Done</Button>

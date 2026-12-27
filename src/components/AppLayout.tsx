@@ -1,7 +1,8 @@
 import { ReactNode, useRef, useCallback, useEffect } from "react";
 import { SidebarProvider, SidebarTrigger, useSidebar } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/AppSidebar";
-import { BrandBackdrop } from "@/components/BrandBackdrop";
+import { BrandMark } from "@/components/BrandMark";
+import { ThemeToggle } from "@/components/ThemeToggle";
 
 import { useAuth } from "@/hooks/useAuth";
 import { Navigate } from "react-router-dom";
@@ -51,10 +52,12 @@ function SwipeHandler() {
   return null;
 }
 
-function MobileHeader() {
+function AppHeader({ isMobile }: { isMobile: boolean }) {
   return (
-    <header className="sticky top-0 z-10 flex h-14 items-center border-b border-border/60 bg-background/88 px-4 backdrop-blur-xl">
-      <SidebarTrigger className="rounded-xl border border-border/70 bg-card/60 text-muted-foreground hover:bg-accent hover:text-foreground" />
+    <header className="sticky top-0 z-10 flex h-16 items-center gap-3 border-b border-border bg-background px-4 sm:px-6">
+      <SidebarTrigger className="h-11 w-11 rounded-full hover:bg-accent hover:text-accent-foreground" />
+      {isMobile ? <BrandMark /> : null}
+      <ThemeToggle className="ml-auto hidden sm:inline-flex" />
     </header>
   );
 }
@@ -66,7 +69,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
   if (loading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background">
-        <div className="animate-pulse text-muted-foreground">Loading...</div>
+        <div className="text-muted-foreground">Loading...</div>
       </div>
     );
   }
@@ -77,22 +80,10 @@ export function AppLayout({ children }: { children: ReactNode }) {
     <SidebarProvider defaultOpen={!isMobile}>
       {isMobile ? <SwipeHandler /> : null}
       <div className="relative flex min-h-screen w-full overflow-hidden">
-        <BrandBackdrop
-          className="fixed inset-0 z-0"
-          imageClassName="opacity-[0.10]"
-          overlayClassName="bg-[radial-gradient(circle_at_top_left,rgba(255,147,77,0.08),transparent_26%),radial-gradient(circle_at_70%_18%,rgba(52,211,153,0.14),transparent_22%),linear-gradient(180deg,hsl(var(--background)/0.72),hsl(var(--background)/0.94))]"
-        />
-        <div className="brand-grid fixed inset-0 z-0 opacity-[0.08]" />
         <AppSidebar />
-        <main className="relative z-[1] flex-1 overflow-auto">
-          {isMobile ? (
-            <MobileHeader />
-          ) : (
-            <header className="sticky top-0 z-10 flex h-14 items-center border-b border-border/60 bg-background/84 px-5 backdrop-blur-xl">
-              <SidebarTrigger className="rounded-xl border border-border/70 bg-card/60 text-muted-foreground hover:bg-accent hover:text-foreground" />
-            </header>
-          )}
-          <div className="p-4 sm:p-6 lg:p-7">{children}</div>
+        <main className="relative min-w-0 flex-1 overflow-auto">
+          <AppHeader isMobile={isMobile} />
+          <div className="mx-auto max-w-[1320px] p-4 pb-12 sm:p-6 lg:p-8">{children}</div>
         </main>
       </div>
     </SidebarProvider>

@@ -3,7 +3,7 @@ import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from "recharts";
 import { useStockMetadata, StockMetadata } from "@/hooks/useStockMetadata";
 import { useHistoricalPrices, HistoricalPrice } from "@/hooks/useHistoricalPrices";
 import { formatCurrency } from "@/lib/formatCurrency";
-import { TrendingUp, TrendingDown, Shield, AlertTriangle, Info, BarChart3, Activity, RefreshCw } from "lucide-react";
+import { TrendingUp, AlertTriangle, Info, RefreshCw } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 const SECTOR_COLORS: Record<string, string> = {
@@ -20,7 +20,7 @@ const SECTOR_COLORS: Record<string, string> = {
   "Communication Services": "hsl(var(--chart-2))",
   Crypto: "hsl(var(--chart-3))",
   Commodities: "hsl(var(--chart-4))",
-  Unclassified: "hsl(var(--muted))",
+  Unclassified: "hsl(var(--chart-9))",
 };
 
 const ALLOCATION_COLORS = [
@@ -34,6 +34,10 @@ const FALLBACK_COLORS = [
   "hsl(var(--chart-4))", "hsl(var(--chart-5))", "hsl(var(--chart-6))",
   "hsl(var(--chart-7))", "hsl(var(--chart-8))", "hsl(var(--chart-9))",
 ];
+
+/** Mutual funds carry a number as their ticker, so show the fund's name for those. */
+const displayName = (inv: { ticker_symbol?: string | null; asset_name: string }) =>
+  /^\d*$/.test(inv.ticker_symbol ?? "") ? inv.asset_name : (inv.ticker_symbol as string);
 
 interface Investment {
   id: string;
@@ -280,7 +284,7 @@ export function PortfolioAnalytics({
       const w = getDisplayValues(inv).currentValue / totalValue;
       if (w > largestWeight) {
         largestWeight = w;
-        largestName = inv.ticker_symbol || inv.asset_name;
+        largestName = displayName(inv);
       }
     });
 
@@ -494,7 +498,7 @@ export function PortfolioAnalytics({
       if (portfolioXirr > 15) {
         list.push({ text: `Strong portfolio performance with ${portfolioXirr.toFixed(1)}% XIRR.`, type: "success" });
       } else if (portfolioXirr < 0) {
-        list.push({ text: `Portfolio is currently returning ${portfolioXirr.toFixed(1)}% — consider reviewing allocations.`, type: "warning" });
+        list.push({ text: `Portfolio is currently returning ${portfolioXirr.toFixed(1)}%. Consider reviewing allocations.`, type: "warning" });
       }
     }
 
@@ -503,7 +507,7 @@ export function PortfolioAnalytics({
         list.push({ text: `Strong risk-adjusted performance (Sharpe Ratio: ${portfolioRiskMetrics.sharpe.toFixed(2)}).`, type: "success" });
       }
       if (portfolioRiskMetrics.volatility > 25) {
-        list.push({ text: `High portfolio volatility at ${portfolioRiskMetrics.volatility.toFixed(1)}% — consider risk management.`, type: "warning" });
+        list.push({ text: `High portfolio volatility at ${portfolioRiskMetrics.volatility.toFixed(1)}%. Consider risk management.`, type: "warning" });
       }
     }
 
@@ -542,13 +546,10 @@ export function PortfolioAnalytics({
 
       {/* Allocation Tab */}
       <TabsContent value="allocation" className="space-y-4 mt-0">
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
           {/* Portfolio Allocation */}
           <div className="glass-card p-5 rounded-xl">
-            <div className="flex items-center gap-2 mb-4">
-              <BarChart3 className="h-5 w-5 text-primary" />
-              <h3 className="text-lg font-semibold">Portfolio Allocation</h3>
-            </div>
+            <h3 className="mb-4 text-xl font-bold leading-tight">Portfolio Allocation</h3>
             {portfolioAllocation.length > 0 ? (
               <>
                 <ResponsiveContainer width="100%" height={200}>
@@ -592,10 +593,7 @@ export function PortfolioAnalytics({
 
           {/* Sector Allocation */}
           <div className="glass-card p-5 rounded-xl">
-            <div className="flex items-center gap-2 mb-4">
-              <BarChart3 className="h-5 w-5 text-primary" />
-              <h3 className="text-lg font-semibold">Sector Allocation</h3>
-            </div>
+            <h3 className="mb-4 text-xl font-bold leading-tight">Sector Allocation</h3>
             {metaLoading ? (
               <div className="flex items-center justify-center h-52">
                 <div className="flex items-center gap-2 text-muted-foreground">
@@ -652,10 +650,7 @@ export function PortfolioAnalytics({
 
           {/* MF Category Allocation */}
           <div className="glass-card p-5 rounded-xl">
-            <div className="flex items-center gap-2 mb-4">
-              <BarChart3 className="h-5 w-5 text-primary" />
-              <h3 className="text-lg font-semibold">MF Category Allocation</h3>
-            </div>
+            <h3 className="mb-4 text-xl font-bold leading-tight">MF Category Allocation</h3>
             {mfCategoryAllocation.length > 0 ? (
               <>
                 <ResponsiveContainer width="100%" height={200}>
@@ -706,10 +701,7 @@ export function PortfolioAnalytics({
       {/* Risk Tab */}
       <TabsContent value="risk" className="space-y-4 mt-0">
         <div className="glass-card p-5 rounded-xl">
-          <div className="flex items-center gap-2 mb-4">
-            <Activity className="h-5 w-5 text-primary" />
-            <h3 className="text-lg font-semibold">Portfolio Risk Metrics</h3>
-          </div>
+          <h3 className="mb-4 text-xl font-bold leading-tight">Portfolio Risk Metrics</h3>
           {portfolioRiskMetrics ? (
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div className="p-4 rounded-lg border-2 border-accent bg-accent/10 text-center">
@@ -748,10 +740,7 @@ export function PortfolioAnalytics({
       <TabsContent value="performance" className="space-y-4 mt-0">
         {/* Benchmark Comparison */}
         <div className="glass-card p-5 rounded-xl">
-          <div className="flex items-center gap-2 mb-4">
-            <BarChart3 className="h-5 w-5 text-primary" />
-            <h3 className="text-lg font-semibold">Benchmark Comparison</h3>
-          </div>
+          <h3 className="mb-4 text-xl font-bold leading-tight">Benchmark Comparison</h3>
           {benchmarkLoading ? (
             <div className="flex items-center gap-2 text-muted-foreground">
               <RefreshCw className="h-5 w-5 animate-spin" />
@@ -796,15 +785,12 @@ export function PortfolioAnalytics({
             {/* Top Performers */}
             {performers.top.length > 0 && (
               <div className="glass-card p-5 rounded-xl">
-                <div className="flex items-center gap-2 mb-4">
-                  <TrendingUp className="h-5 w-5 text-primary" />
-                  <h3 className="text-lg font-semibold">Top Performers</h3>
-                </div>
+                <h3 className="mb-4 text-xl font-bold leading-tight">Top Performers</h3>
                 <div className="space-y-3">
                   {performers.top.map((p, i) => (
                     <div key={i} className="flex items-center justify-between">
                       <div className="flex-1">
-                        <div className="font-medium text-sm">{p.inv.ticker_symbol || p.inv.asset_name}</div>
+                        <div className="font-medium text-sm">{displayName(p.inv)}</div>
                         <div className="text-xs text-muted-foreground">{formatCurrency(p.currentValue, displayCurrency)}</div>
                       </div>
                       <div className="text-right">
@@ -819,15 +805,12 @@ export function PortfolioAnalytics({
             {/* Bottom Performers */}
             {performers.worst.length > 0 && (
               <div className="glass-card p-5 rounded-xl">
-                <div className="flex items-center gap-2 mb-4">
-                  <TrendingDown className="h-5 w-5 text-destructive" />
-                  <h3 className="text-lg font-semibold">Needs Attention</h3>
-                </div>
+                <h3 className="mb-4 text-xl font-bold leading-tight">Needs Attention</h3>
                 <div className="space-y-3">
                   {performers.worst.map((p, i) => (
                     <div key={i} className="flex items-center justify-between">
                       <div className="flex-1">
-                        <div className="font-medium text-sm">{p.inv.ticker_symbol || p.inv.asset_name}</div>
+                        <div className="font-medium text-sm">{displayName(p.inv)}</div>
                         <div className="text-xs text-muted-foreground">{formatCurrency(p.currentValue, displayCurrency)}</div>
                       </div>
                       <div className="text-right">
@@ -845,10 +828,7 @@ export function PortfolioAnalytics({
       {/* Insights Tab */}
       <TabsContent value="insights" className="space-y-4 mt-0">
         <div className="glass-card p-5 rounded-xl">
-          <div className="flex items-center gap-2 mb-4">
-            <Info className="h-5 w-5 text-primary" />
-            <h3 className="text-lg font-semibold">Investment Insights</h3>
-          </div>
+          <h3 className="mb-4 text-xl font-bold leading-tight">Investment Insights</h3>
           {insights.length > 0 ? (
             <div className="space-y-3">
               {insights.map((insight, i) => (

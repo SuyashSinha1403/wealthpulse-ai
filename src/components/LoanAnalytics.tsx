@@ -12,7 +12,7 @@ import {
   isRevolvingCredit, calculateCreditCardPayoff, getCreditUtilization, getCreditUtilizationLabel,
 } from "@/lib/loanCalculations";
 import { AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend, PieChart, Pie, Cell } from "recharts";
-import { ChevronDown, ChevronUp, CreditCard, TrendingDown } from "lucide-react";
+import { ChevronDown, ChevronUp, CreditCard } from "lucide-react";
 import type { Liability } from "@/pages/Liabilities";
 
 interface LoanAnalyticsProps {
@@ -21,7 +21,7 @@ interface LoanAnalyticsProps {
 
 const COLORS = [
   "hsl(var(--chart-1))", "hsl(var(--chart-2))", "hsl(var(--chart-3))",
-  "hsl(var(--chart-4))", "hsl(var(--chart-5))", "hsl(var(--chart-6, 48 96% 53%))",
+  "hsl(var(--chart-4))", "hsl(var(--chart-5))", "hsl(var(--chart-6))",
 ];
 
 export function LoanAnalytics({ loans }: LoanAnalyticsProps) {
@@ -115,11 +115,11 @@ export function LoanAnalytics({ loans }: LoanAnalyticsProps) {
                     <p className="text-sm font-medium">{card.lender_name || card.liability_type}</p>
                     <div className="flex items-center gap-2">
                       <span className={`text-sm font-bold ${color}`}>{util.toFixed(0)}%</span>
-                      <span className={`text-[10px] px-1.5 py-0.5 rounded-full ${bg} ${color}`}>{label}</span>
+                      <span className={`text-xs px-1.5 py-0.5 rounded-full ${bg} ${color}`}>{label}</span>
                     </div>
                   </div>
                   <Progress value={Math.min(util, 100)} className="h-2" />
-                  <p className="text-[10px] text-muted-foreground">
+                  <p className="text-xs text-muted-foreground">
                     {formatCurrency(card.outstanding_amount, card.currency)} / {formatCurrency(card.credit_limit, card.currency)}
                   </p>
                 </div>
@@ -190,7 +190,7 @@ export function LoanAnalytics({ loans }: LoanAnalyticsProps) {
                     { label: "Monthly EMI", value: formatCurrency(status.emi, loan.currency) },
                   ].map(({ label, value, destructive }) => (
                     <div key={label} className="bg-accent/40 rounded-lg p-3 text-center">
-                      <p className="text-[10px] text-muted-foreground">{label}</p>
+                      <p className="text-xs text-muted-foreground">{label}</p>
                       <p className={`text-sm font-bold ${destructive ? "text-destructive" : "text-foreground"}`}>{value}</p>
                     </div>
                   ))}
@@ -264,16 +264,16 @@ export function LoanAnalytics({ loans }: LoanAnalyticsProps) {
                   <div className="flex gap-2">
                     <Input type="number" placeholder="Extra lump sum payment" value={prepayForm.amount}
                       onChange={e => setPrepayForm(f => ({ ...f, amount: e.target.value }))} className="bg-background" />
-                    <Button onClick={() => handlePrepay(loan)} className="gradient-primary text-primary-foreground shrink-0">Simulate</Button>
+                    <Button onClick={() => handlePrepay(loan)} className="shrink-0">Simulate</Button>
                   </div>
                   {prepayResult && (
                     <div className="grid grid-cols-2 gap-3 mt-3">
                       <div className="bg-accent/40 rounded-lg p-3 text-center">
-                        <p className="text-[10px] text-muted-foreground">Years Saved</p>
+                        <p className="text-xs text-muted-foreground">Years Saved</p>
                         <p className="text-lg font-bold text-foreground">{prepayResult.yearsSaved}</p>
                       </div>
                       <div className="bg-accent/40 rounded-lg p-3 text-center">
-                        <p className="text-[10px] text-muted-foreground">Interest Saved</p>
+                        <p className="text-xs text-muted-foreground">Interest Saved</p>
                         <p className="text-lg font-bold text-foreground">{formatCurrency(prepayResult.interestSaved, loan.currency)}</p>
                       </div>
                     </div>
@@ -313,15 +313,15 @@ export function LoanAnalytics({ loans }: LoanAnalyticsProps) {
               <CardContent className="space-y-4">
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                   <div className="bg-accent/40 rounded-lg p-3 text-center">
-                    <p className="text-[10px] text-muted-foreground">Balance</p>
+                    <p className="text-xs text-muted-foreground">Balance</p>
                     <p className="text-sm font-bold text-foreground">{formatCurrency(card.outstanding_amount, card.currency)}</p>
                   </div>
                   <div className="bg-accent/40 rounded-lg p-3 text-center">
-                    <p className="text-[10px] text-muted-foreground">Monthly Interest</p>
+                    <p className="text-xs text-muted-foreground">Monthly Interest</p>
                     <p className="text-sm font-bold text-destructive">{formatCurrency(card.outstanding_amount * card.interest_rate / 1200, card.currency)}</p>
                   </div>
                   <div className="bg-accent/40 rounded-lg p-3 text-center">
-                    <p className="text-[10px] text-muted-foreground">Min Payment ({card.min_payment_percent}%)</p>
+                    <p className="text-xs text-muted-foreground">Min Payment ({card.min_payment_percent}%)</p>
                     <p className="text-sm font-bold text-foreground">{formatCurrency(minPay, card.currency)}</p>
                   </div>
                 </div>
@@ -329,7 +329,7 @@ export function LoanAnalytics({ loans }: LoanAnalyticsProps) {
                 {/* Min payment warning */}
                 {minResult.months !== Infinity && minResult.months > 24 && (
                   <div className="bg-destructive/10 border border-destructive/20 rounded-lg p-3">
-                    <p className="text-xs text-destructive font-medium">⚠️ Paying only the minimum ({formatCurrency(minPay, card.currency)}/mo) will take {minResult.months} months and cost {formatCurrency(minResult.totalInterest, card.currency)} in interest!</p>
+                    <p className="text-xs text-destructive font-medium">Paying only the minimum ({formatCurrency(minPay, card.currency)}/mo) will take {minResult.months} months and cost {formatCurrency(minResult.totalInterest, card.currency)} in interest!</p>
                   </div>
                 )}
 
@@ -339,20 +339,20 @@ export function LoanAnalytics({ loans }: LoanAnalyticsProps) {
                   <div className="flex gap-2">
                     <Input type="number" placeholder="Monthly payment amount" value={ccPayoffForm.payment}
                       onChange={e => setCcPayoffForm({ payment: e.target.value })} className="bg-background" />
-                    <Button onClick={() => handleCcPayoff(card)} className="gradient-primary text-primary-foreground shrink-0">Simulate</Button>
+                    <Button onClick={() => handleCcPayoff(card)} className="shrink-0">Simulate</Button>
                   </div>
                   {ccPayoffResult && ccPayoffResult.months !== Infinity && (
                     <div className="grid grid-cols-3 gap-3 mt-3">
                       <div className="bg-accent/40 rounded-lg p-3 text-center">
-                        <p className="text-[10px] text-muted-foreground">Months to Repay</p>
+                        <p className="text-xs text-muted-foreground">Months to Repay</p>
                         <p className="text-lg font-bold text-foreground">{ccPayoffResult.months}</p>
                       </div>
                       <div className="bg-accent/40 rounded-lg p-3 text-center">
-                        <p className="text-[10px] text-muted-foreground">Total Interest</p>
+                        <p className="text-xs text-muted-foreground">Total Interest</p>
                         <p className="text-lg font-bold text-destructive">{formatCurrency(ccPayoffResult.totalInterest, card.currency)}</p>
                       </div>
                       <div className="bg-accent/40 rounded-lg p-3 text-center">
-                        <p className="text-[10px] text-muted-foreground">Total Paid</p>
+                        <p className="text-xs text-muted-foreground">Total Paid</p>
                         <p className="text-lg font-bold text-foreground">{formatCurrency(ccPayoffResult.totalPaid, card.currency)}</p>
                       </div>
                     </div>

@@ -1,8 +1,7 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
-import { BrandBackdrop } from "@/components/BrandBackdrop";
-import { BrandMark } from "@/components/BrandMark";
+import { AuthShell } from "@/components/AuthShell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -50,56 +49,46 @@ const ResetPassword = () => {
   if (!ready) return null;
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-background px-6 py-10">
-      <BrandBackdrop />
-      <div className="brand-grid absolute inset-0 opacity-30" />
-      <div className="brand-panel relative z-10 w-full max-w-lg rounded-[2rem] p-4 sm:p-6">
-        <div className="rounded-[1.7rem] border border-white/10 bg-[linear-gradient(180deg,rgba(7,12,22,0.94),rgba(4,7,18,0.88))] p-6 sm:p-7">
-          <BrandMark subtitle="Credential recovery" inverse />
-          <div className="mt-8">
-            <p className="text-xs uppercase tracking-[0.22em] text-emerald-200/65">Secure access</p>
-            <h2 className="mt-3 text-3xl font-semibold tracking-[-0.04em] text-white">Set new password</h2>
-            <p className="mt-2 text-slate-400">Enter your new password below.</p>
-          </div>
-          <form onSubmit={handleSubmit} className="mt-8 space-y-5">
-            <div className="space-y-2">
-              <Label htmlFor="new-password" className="text-slate-300">New Password</Label>
-              <Input
-                id="new-password"
-                type="password"
-                placeholder=""
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-                minLength={8}
-                className="auth-input"
-              />
-              <PasswordValidation password={password} show />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="confirm-password" className="text-slate-300">Confirm Password</Label>
-              <Input
-                id="confirm-password"
-                type="password"
-                placeholder=""
-                value={confirm}
-                onChange={(e) => setConfirm(e.target.value)}
-                required
-                minLength={8}
-                className="auth-input"
-              />
-            </div>
-            <Button
-              type="submit"
-              className="gradient-primary h-12 w-full rounded-2xl text-primary-foreground font-semibold shadow-[0_18px_50px_rgba(16,185,129,0.25)]"
-              disabled={submitting || !isPasswordValid(password) || password !== confirm}
-            >
-              {submitting ? "Updating..." : "Update Password"}
-            </Button>
-          </form>
+    <AuthShell>
+      <h2 className="text-4xl font-bold leading-tight">Set a new password</h2>
+      <form onSubmit={handleSubmit} className="mt-7 space-y-5">
+        <div className="space-y-1.5">
+          <Label htmlFor="new-password">New password</Label>
+          <Input
+            id="new-password"
+            type="password"
+            autoComplete="new-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+            minLength={8}
+            className="h-12"
+          />
+          <PasswordValidation password={password} show />
         </div>
-      </div>
-    </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="confirm-password">Type it again</Label>
+          <Input
+            id="confirm-password"
+            type="password"
+            autoComplete="new-password"
+            value={confirm}
+            onChange={(e) => setConfirm(e.target.value)}
+            required
+            minLength={8}
+            className="h-12"
+          />
+        </div>
+        <Button
+          type="submit"
+          size="lg"
+          className="w-full"
+          disabled={submitting || !isPasswordValid(password) || password !== confirm}
+        >
+          {submitting ? "Updating..." : "Update password"}
+        </Button>
+      </form>
+    </AuthShell>
   );
 };
 

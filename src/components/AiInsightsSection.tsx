@@ -13,7 +13,7 @@ export function AiInsightsSection({ context = "dashboard" }: AiInsightsSectionPr
   if (loading) {
     return (
       <div className="glass-card rounded-xl p-4 sm:p-6">
-        <p className="text-sm text-muted-foreground">Loading AI insights…</p>
+        <p className="text-sm text-muted-foreground">Loading your totals...</p>
       </div>
     );
   }

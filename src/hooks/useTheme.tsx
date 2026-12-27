@@ -1,63 +1,65 @@
-import { createContext, useContext, useEffect, ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, ReactNode } from "react";
 
-type BaseTheme = "dark";
-type AccentColor = "green";
+export type ThemeChoice = "light" | "dark" | "system";
+type ResolvedTheme = "light" | "dark";
+
+// index.html reads the same key before the app loads, so the page never flashes the wrong theme.
+const STORAGE_KEY = "wp-theme";
+const DARK_QUERY = "(prefers-color-scheme: dark)";
 
 interface ThemeContextValue {
-  baseTheme: BaseTheme;
-  accentColor: AccentColor;
-  setBaseTheme: (_t: BaseTheme) => void;
-  setAccentColor: (_a: AccentColor) => void;
-  theme: string;
-  setTheme: (_t: string) => void;
+  /** What the person picked. "system" follows their device. */
+  theme: ThemeChoice;
+  /** What is on screen now. */
+  resolvedTheme: ResolvedTheme;
+  setTheme: (theme: ThemeChoice) => void;
 }
 
-const noop = () => {};
-
 const ThemeContext = createContext<ThemeContextValue>({
-  baseTheme: "dark",
-  accentColor: "green",
-  setBaseTheme: noop,
-  setAccentColor: noop,
-  theme: "dark-green",
-  setTheme: noop,
+  theme: "system",
+  resolvedTheme: "light",
+  setTheme: () => {},
 });
 
-export function ThemeProvider({ children }: { children: ReactNode }) {
-  useEffect(() => {
-    const root = document.documentElement;
-    root.classList.remove(
-      "base-light",
-      "base-grey",
-      "base-dark",
-      "accent-green",
-      "accent-gold",
-      "green-dark",
-      "green-light",
-      "gold-dark",
-      "gold-light",
-    );
-    root.classList.add("base-dark", "accent-green");
+const readStored = (): ThemeChoice => {
+  try {
+    const value = localStorage.getItem(STORAGE_KEY);
+    return value === "light" || value === "dark" ? value : "system";
+  } catch {
+    return "system";
+  }
+};
 
-    localStorage.setItem("wp-base-theme", "dark");
-    localStorage.setItem("wp-accent", "green");
-    localStorage.removeItem("wealthpulse-theme");
+export function ThemeProvider({ children }: { children: ReactNode }) {
+  const [theme, setThemeState] = useState<ThemeChoice>(readStored);
+  const [systemDark, setSystemDark] = useState(() => window.matchMedia(DARK_QUERY).matches);
+
+  useEffect(() => {
+    const query = window.matchMedia(DARK_QUERY);
+    const onChange = () => setSystemDark(query.matches);
+    query.addEventListener("change", onChange);
+    return () => query.removeEventListener("change", onChange);
   }, []);
 
-  return (
-    <ThemeContext.Provider
-      value={{
-        baseTheme: "dark",
-        accentColor: "green",
-        setBaseTheme: noop,
-        setAccentColor: noop,
-        theme: "dark-green",
-        setTheme: noop,
-      }}
-    >
-      {children}
-    </ThemeContext.Provider>
-  );
+  const resolvedTheme: ResolvedTheme = theme === "system" ? (systemDark ? "dark" : "light") : theme;
+
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", resolvedTheme === "dark");
+  }, [resolvedTheme]);
+
+  const setTheme = useCallback((next: ThemeChoice) => {
+    setThemeState(next);
+    try {
+      if (next === "system") localStorage.removeItem(STORAGE_KEY);
+      else localStorage.setItem(STORAGE_KEY, next);
+    } catch {
+      // Private mode: the choice lasts for this visit only.
+    }
+  }, []);
+
+  const value = useMemo(() => ({ theme, resolvedTheme, setTheme }), [theme, resolvedTheme, setTheme]);
+
+  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
 
 export const useTheme = () => useContext(ThemeContext);

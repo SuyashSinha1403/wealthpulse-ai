@@ -99,7 +99,7 @@ export function LoanPlanner() {
                 <div className="space-y-1"><Label className="text-xs">Years</Label>
                   <Input className={inputCls} type="number" value={emiForm.years} onChange={e => setEmiForm(f => ({ ...f, years: e.target.value }))} placeholder="10" /></div>
               </div>
-              <Button onClick={calcEMI} className="w-full gradient-primary text-primary-foreground">Calculate EMI</Button>
+              <Button onClick={calcEMI} className="w-full ">Calculate EMI</Button>
               {emiResult && (
                 <div className="grid grid-cols-2 gap-3 pt-2">
                   <div className="bg-accent/50 rounded-lg p-3 text-center"><p className="text-xs text-muted-foreground">Monthly EMI</p><p className="text-lg font-bold text-foreground">{formatCurrency(emiResult.emi, baseCurrency)}</p></div>
@@ -124,7 +124,7 @@ export function LoanPlanner() {
                 <div className="space-y-1"><Label className="text-xs">Years</Label>
                   <Input className={inputCls} type="number" value={affForm.years} onChange={e => setAffForm(f => ({ ...f, years: e.target.value }))} placeholder="10" /></div>
               </div>
-              <Button onClick={calcAffordability} className="w-full gradient-primary text-primary-foreground">Calculate Max Loan</Button>
+              <Button onClick={calcAffordability} className="w-full ">Calculate Max Loan</Button>
               {affResult && (
                 <div className="bg-accent/50 rounded-lg p-4 text-center"><p className="text-xs text-muted-foreground">Maximum Loan You Can Take</p><p className="text-2xl font-bold text-foreground">{formatCurrency(affResult.maxLoan, baseCurrency)}</p></div>
               )}
@@ -144,7 +144,7 @@ export function LoanPlanner() {
                 <div className="space-y-1"><Label className="text-xs">EMI</Label>
                   <Input className={inputCls} type="number" value={tenForm.emi} onChange={e => setTenForm(f => ({ ...f, emi: e.target.value }))} placeholder="15000" /></div>
               </div>
-              <Button onClick={calcTenure} className="w-full gradient-primary text-primary-foreground">Calculate Tenure</Button>
+              <Button onClick={calcTenure} className="w-full ">Calculate Tenure</Button>
               {tenResult && !tenResult.error && (
                 <div className="grid grid-cols-2 gap-3 pt-2">
                   <div className="bg-accent/50 rounded-lg p-3 text-center"><p className="text-xs text-muted-foreground">Months Required</p><p className="text-2xl font-bold text-foreground">{tenResult.months}</p></div>
@@ -168,7 +168,7 @@ export function LoanPlanner() {
                 <div className="space-y-1"><Label className="text-xs">Payment/mo</Label>
                   <Input className={inputCls} type="number" value={ccForm.payment} onChange={e => setCcForm(f => ({ ...f, payment: e.target.value }))} placeholder="5000" /></div>
               </div>
-              <Button onClick={calcCC} className="w-full gradient-primary text-primary-foreground">Calculate Payoff</Button>
+              <Button onClick={calcCC} className="w-full ">Calculate Payoff</Button>
               {ccResult && !ccResult.error && (
                 <div className="space-y-3 pt-2">
                   <div className="grid grid-cols-3 gap-3">

@@ -1,5 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { toast } from "sonner";
 import { Download } from "lucide-react";
 
@@ -29,12 +30,17 @@ const SettingsPage = () => {
   return (
     <div className="max-w-2xl space-y-6 animate-fade-in">
       <div>
-        <h1 className="text-2xl font-bold text-foreground">Settings</h1>
-        <p className="text-sm text-muted-foreground">Manage your data exports.</p>
+        <h1 className="text-3xl font-bold">Settings</h1>
+        <p className="text-muted-foreground">Choose how WealthPulse looks and take a copy of your data.</p>
       </div>
 
       <div className="glass-card rounded-xl p-6 space-y-4">
-        <h3 className="font-semibold text-foreground">Export Data</h3>
+        <h3 className="text-xl font-bold">Colour theme</h3>
+        <ThemeToggle showLabels />
+      </div>
+
+      <div className="glass-card rounded-xl p-6 space-y-4">
+        <h3 className="text-xl font-bold">Export your data</h3>
         <div className="flex flex-wrap gap-3">
           {(["investments", "expenses", "bank_accounts", "liabilities"] as const).map((t) => (
             <Button key={t} variant="outline" size="sm" className="gap-2" onClick={() => exportCSV(t)}>

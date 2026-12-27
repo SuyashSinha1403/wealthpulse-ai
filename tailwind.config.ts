@@ -14,39 +14,13 @@ export default {
   	},
   	extend: {
   		fontFamily: {
-  			sans: [
-  				'Work Sans',
-  				'ui-sans-serif',
-  				'system-ui',
-  				'-apple-system',
-  				'BlinkMacSystemFont',
-  				'Segoe UI',
-  				'Roboto',
-  				'Helvetica Neue',
-  				'Arial',
-  				'Noto Sans',
-  				'sans-serif'
-  			],
-  			mono: [
-  				'Inconsolata',
-  				'ui-monospace',
-  				'SFMono-Regular',
-  				'Menlo',
-  				'Monaco',
-  				'Consolas',
-  				'Liberation Mono',
-  				'Courier New',
-  				'monospace'
-  			],
-  			serif: [
-  				'Lora',
-  				'ui-serif',
-  				'Georgia',
-  				'Cambria',
-  				'Times New Roman',
-  				'Times',
-  				'serif'
-  			]
+  			sans: ['Mukta', 'ui-sans-serif', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif'],
+  			display: ['"Baloo 2"', 'Mukta', 'ui-sans-serif', 'system-ui', 'sans-serif']
+  		},
+  		fontSize: {
+  			xs: ['0.8125rem', { lineHeight: '1.15rem' }],
+  			sm: ['0.9375rem', { lineHeight: '1.4rem' }],
+  			base: ['1.0625rem', { lineHeight: '1.6rem' }]
   		},
   		colors: {
   			border: 'hsl(var(--border))',
@@ -84,6 +58,24 @@ export default {
 			},
 			profit: 'hsl(var(--profit))',
 			loss: 'hsl(var(--loss))',
+			warning: 'hsl(var(--warning))',
+			hero: {
+				DEFAULT: 'hsl(var(--hero))',
+				foreground: 'hsl(var(--hero-foreground))'
+			},
+			band: {
+				DEFAULT: 'hsl(var(--band))',
+				foreground: 'hsl(var(--band-foreground))',
+				button: 'hsl(var(--band-button))',
+				'button-foreground': 'hsl(var(--band-button-foreground))'
+			},
+			chart: {
+				'1': 'hsl(var(--chart-1))',
+				'2': 'hsl(var(--chart-2))',
+				'3': 'hsl(var(--chart-3))',
+				'4': 'hsl(var(--chart-4))',
+				'5': 'hsl(var(--chart-5))'
+			},
   			sidebar: {
   				DEFAULT: 'hsl(var(--sidebar-background))',
   				foreground: 'hsl(var(--sidebar-foreground))',
@@ -143,15 +135,6 @@ export default {
   			'accordion-up': 'accordion-up 0.2s ease-out',
   			'fade-in': 'fade-in 0.4s ease-out',
   			'slide-in': 'slide-in 0.3s ease-out'
-  		},
-  		boxShadow: {
-  			'2xs': 'var(--shadow-2xs)',
-  			xs: 'var(--shadow-xs)',
-  			sm: 'var(--shadow-sm)',
-  			md: 'var(--shadow-md)',
-  			lg: 'var(--shadow-lg)',
-  			xl: 'var(--shadow-xl)',
-  			'2xl': 'var(--shadow-2xl)'
   		}
   	}
   },

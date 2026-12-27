@@ -184,10 +184,10 @@ export function ExpensesSection({ onExpenseChange }: ExpensesSectionProps) {
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <h3 className="font-semibold text-foreground text-lg">Expenses</h3>
+        <h3 className="text-xl font-bold leading-tight">Expenses</h3>
         <Dialog open={open} onOpenChange={(v) => { setOpen(v); if (!v) resetForm(); }}>
           <DialogTrigger asChild>
-            <Button size="sm" className="gradient-primary text-primary-foreground gap-2"><Plus className="h-4 w-4" />Add Expense</Button>
+            <Button size="sm" className="gap-2"><Plus className="h-4 w-4" />Add Expense</Button>
           </DialogTrigger>
           <DialogContent className="sm:max-w-md">
             <DialogHeader><DialogTitle>{editing ? "Edit" : "Add"} Expense</DialogTitle></DialogHeader>
@@ -243,7 +243,7 @@ export function ExpensesSection({ onExpenseChange }: ExpensesSectionProps) {
                       <SelectItem value="none">None (no deduction)</SelectItem>
                       {bankAccounts.map(a => (
                         <SelectItem key={a.id} value={a.id}>
-                          {a.bank_name} ({a.account_type}) — {formatCurrency(a.balance, a.currency)}
+                          {a.bank_name} ({a.account_type}), {formatCurrency(a.balance, a.currency)}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -260,7 +260,7 @@ export function ExpensesSection({ onExpenseChange }: ExpensesSectionProps) {
                   Mark as recurring expense
                 </label>
               )}
-              <Button type="submit" className="w-full gradient-primary text-primary-foreground">{editing ? "Update" : "Add"} Expense</Button>
+              <Button type="submit" className="w-full ">{editing ? "Update" : "Add"} Expense</Button>
             </form>
           </DialogContent>
         </Dialog>
@@ -302,7 +302,7 @@ export function ExpensesSection({ onExpenseChange }: ExpensesSectionProps) {
           <div className="glass-card rounded-xl p-5 sm:p-7">
             <CollapsibleTrigger asChild>
               <Button variant="ghost" className="w-full flex items-center justify-between p-0 h-auto hover:bg-transparent mb-4">
-                <h3 className="font-semibold text-foreground text-lg">All {tab} Expenses ({filtered.length})</h3>
+                <h3 className="text-xl font-bold leading-tight">All {tab} Expenses ({filtered.length})</h3>
                 <ChevronDown className={`h-5 w-5 text-muted-foreground transition-transform ${expenseListOpen ? 'rotate-180' : ''}`} />
               </Button>
             </CollapsibleTrigger>
@@ -314,7 +314,7 @@ export function ExpensesSection({ onExpenseChange }: ExpensesSectionProps) {
                       <Receipt className="h-4 w-4 text-accent-foreground" />
                     </div>
                     <div>
-                      <p className="font-medium text-foreground text-sm">{exp.category}{exp.description ? ` — ${exp.description}` : ""}</p>
+                      <p className="font-medium text-foreground text-sm">{exp.category}{exp.description ? `: ${exp.description}` : ""}</p>
                       <p className="text-xs text-muted-foreground">{exp.date} · {exp.payment_method}{exp.is_recurring ? " · 🔄" : ""}</p>
                     </div>
                   </div>
@@ -325,7 +325,7 @@ export function ExpensesSection({ onExpenseChange }: ExpensesSectionProps) {
                         <p className="text-xs text-muted-foreground">≈ {formatCurrency(Number(exp.base_currency_value), baseCurrency)}</p>
                       )}
                     </div>
-                    <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                    <div className="flex gap-1">
                       <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handleEdit(exp)}><Pencil className="h-3.5 w-3.5" /></Button>
                       <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive" onClick={() => setDeleteId(exp.id)}><Trash2 className="h-3.5 w-3.5" /></Button>
                     </div>

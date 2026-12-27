@@ -40,9 +40,9 @@ export function DebtHealthMetrics({ loans, totalMonthlyEMI, totalOutstanding }: 
   }, [user]);
 
   const dti = monthlyIncome > 0 ? (totalMonthlyEMI / monthlyIncome) * 100 : 0;
-  const dtiColor = dti < 30 ? "text-primary" : dti < 40 ? "text-yellow-500" : "text-destructive";
+  const dtiColor = dti < 30 ? "text-primary" : dti < 40 ? "text-warning" : "text-destructive";
   const dtiLabel = dti < 30 ? "Healthy" : dti < 40 ? "Moderate" : "Risky";
-  const dtiBg = dti < 30 ? "bg-primary/10" : dti < 40 ? "bg-yellow-500/10" : "bg-destructive/10";
+  const dtiBg = dti < 30 ? "bg-primary/10" : dti < 40 ? "bg-warning/10" : "bg-destructive/10";
 
   // Total interest remaining (fixed loans only)
   const totalInterestRemaining = loans
@@ -95,7 +95,7 @@ export function DebtHealthMetrics({ loans, totalMonthlyEMI, totalOutstanding }: 
       <div className="grid grid-cols-2 gap-3">
         <Card>
           <CardContent className="pt-4 pb-4">
-            <p className="text-[10px] text-muted-foreground">Total Interest Remaining</p>
+            <p className="text-xs text-muted-foreground">Total Interest Remaining</p>
             <p className="text-lg font-bold text-destructive">{formatCurrency(totalInterestRemaining, baseCurrency)}</p>
           </CardContent>
         </Card>
@@ -103,9 +103,9 @@ export function DebtHealthMetrics({ loans, totalMonthlyEMI, totalOutstanding }: 
         {revolvingCards.length > 0 && (
           <Card>
             <CardContent className="pt-4 pb-4">
-              <p className="text-[10px] text-muted-foreground">Avg Credit Utilization</p>
+              <p className="text-xs text-muted-foreground">Avg Credit Utilization</p>
               <p className={`text-lg font-bold ${utilLabel.color}`}>{avgUtilization.toFixed(0)}%</p>
-              <p className={`text-[10px] font-medium px-1.5 py-0.5 rounded-full inline-block ${utilLabel.bg} ${utilLabel.color}`}>
+              <p className={`text-xs font-medium px-1.5 py-0.5 rounded-full inline-block ${utilLabel.bg} ${utilLabel.color}`}>
                 {utilLabel.label}
               </p>
             </CardContent>
@@ -114,7 +114,7 @@ export function DebtHealthMetrics({ loans, totalMonthlyEMI, totalOutstanding }: 
 
         <Card>
           <CardContent className="pt-4 pb-4">
-            <p className="text-[10px] text-muted-foreground">High Interest Debt %</p>
+            <p className="text-xs text-muted-foreground">High Interest Debt %</p>
             <p className={`text-lg font-bold ${highInterestPct > 30 ? "text-destructive" : "text-foreground"}`}>
               {highInterestPct.toFixed(0)}%
             </p>
@@ -123,7 +123,7 @@ export function DebtHealthMetrics({ loans, totalMonthlyEMI, totalOutstanding }: 
 
         <Card>
           <CardContent className="pt-4 pb-4">
-            <p className="text-[10px] text-muted-foreground">Total Outstanding</p>
+            <p className="text-xs text-muted-foreground">Total Outstanding</p>
             <p className="text-lg font-bold text-foreground">{formatCurrency(totalOutstanding, baseCurrency)}</p>
           </CardContent>
         </Card>
@@ -133,12 +133,12 @@ export function DebtHealthMetrics({ loans, totalMonthlyEMI, totalOutstanding }: 
       {highInterestLoans.length > 0 && (
         <Card className="border-destructive/30">
           <CardContent className="pt-4 space-y-2">
-            <p className="text-sm font-medium text-destructive">⚠️ High Interest Alerts</p>
+            <p className="text-sm font-medium text-destructive">High Interest Alerts</p>
             {highInterestLoans.map((l, i) => (
               <p key={i} className="text-xs text-muted-foreground">
                 <span className="font-medium text-foreground">{l.lender_name || l.liability_type}</span>
                 {isRevolvingCredit(l.liability_type)
-                  ? ` has a ${l.interest_rate}% interest rate. Credit card interest is extremely expensive — pay more than the minimum to save significantly.`
+                  ? ` has a ${l.interest_rate}% interest rate. Credit card interest is extremely expensive. Pay more than the minimum to save significantly.`
                   : ` has a ${l.interest_rate}% interest rate. Prioritize paying this off to save on interest.`}
               </p>
             ))}

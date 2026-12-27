@@ -579,7 +579,7 @@ export function ImportInvestmentsDialog({
                 </Badge>
               )}
               {duplicateRows.length > 0 && (
-                <Badge variant="outline" className="gap-1 text-amber-600 border-amber-300">
+                <Badge variant="outline" className="gap-1 text-warning border-warning/50">
                   {duplicateRows.length} duplicates
                 </Badge>
               )}
@@ -637,7 +637,7 @@ export function ImportInvestmentsDialog({
                   {rowsWithDuplicates.map((row) => (
                     <TableRow
                       key={row.rowNumber}
-                      className={row.errors.length > 0 ? "bg-destructive/5" : row.isDuplicate ? "bg-amber-500/5" : ""}
+                      className={row.errors.length > 0 ? "bg-destructive/5" : row.isDuplicate ? "bg-warning/5" : ""}
                     >
                       <TableCell className="text-xs text-muted-foreground">#{row.rowNumber}</TableCell>
                       {previewFields.map((field) => (
@@ -652,7 +652,7 @@ export function ImportInvestmentsDialog({
                             {row.errors.join(", ")}
                           </span>
                         ) : row.isDuplicate ? (
-                          <span className="text-amber-600">Duplicate</span>
+                          <span className="text-warning">Duplicate</span>
                         ) : (
                           <span className="text-primary">Ready</span>
                         )}
